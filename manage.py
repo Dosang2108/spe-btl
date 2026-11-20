@@ -1,0 +1,94 @@
+"""Điểm chạy chung cho cả nhóm (thay cho Makefile, chạy được trên Windows).
+
+    python manage.py check                 kiểm tra môi trường: đường dẫn bkitevsim, Python, GIL
+    python manage.py samples               chạy 3 demo gốc của thầy (bắt buộc đọc trace trước khi code)
+    python manage.py test                  chạy toàn bộ test (verification + validation)
+    python manage.py verify                chỉ chạy test verification nhanh (lớp non-blocking, lỗi bkitevsim)
+    python manage.py queue   ...           TV2: validation 6 mô hình hàng đợi    (--help để xem tham số)
+    python manage.py network ...           TV2: validation mạng Jackson
+    python manage.py channel ...           TV3: blocking vs non-blocking
+    python manage.py fanout  ...           TV3: so sánh future / gather / as_completed / taskgroup
+    python manage.py matrix  <config.json> TV3/TV4: chạy ma trận thí nghiệm, ghi results/raw/
+    python manage.py gil <config.json> --pythons <py1> <py2>   so sánh GIL / no-GIL
+    python manage.py summarize <csv...> --by <cột>             TV4: bảng trung bình ± KTC 95%
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+
+def cmd_check(_argv):
+    from common import bk
+    from common.results import runtime_info
+    path = bk.load()
+    print("bkitevsim  :", path)
+    for k, v in runtime_info().items():
+        print(f"{k:<11}:", v)
+    try:
+        import asyncio
+        print("TaskGroup  :", "có" if hasattr(asyncio, "TaskGroup") else "KHÔNG (cần Python >= 3.11)")
+    except Exception as e:  # pragma: no cover
+        print("asyncio lỗi:", e)
+
+
+def cmd_samples(_argv):
+    from common import bk
+    path = bk.find_bkitevsim()
+    for mod in ["apps.synchronous_sequential_app", "apps.distributed_sequential_app", "scenarios.coroutine_network_sim"]:
+        print(f"\n===== {mod} =====")
+        subprocess.run([sys.executable, "-m", mod], cwd=path, check=False,
+                       env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+
+
+def _run_tests(pattern: str) -> None:
+    suite = unittest.defaultTestLoader.discover(os.path.join(ROOT, "tests"), pattern=pattern, top_level_dir=ROOT)
+    res = unittest.TextTestRunner(verbosity=2).run(suite)
+    sys.exit(0 if res.wasSuccessful() else 1)
+
+
+def cmd_test(_argv):
+    _run_tests("test_*.py")
+
+
+def cmd_verify(_argv):
+    _run_tests("test_[nb]*.py")  # test_nbloop.py, test_bkitevsim_bugs.py
+
+
+def _module_main(modname):
+    def run(argv):
+        mod = __import__(modname, fromlist=["main"])
+        mod.main(argv)
+    return run
+
+
+COMMANDS = {
+    "check": cmd_check,
+    "samples": cmd_samples,
+    "test": cmd_test,
+    "verify": cmd_verify,
+    "queue": _module_main("models.queues.run_queue"),
+    "network": _module_main("models.network.jackson"),
+    "channel": _module_main("scenarios.channel"),
+    "fanout": _module_main("scenarios.fanout"),
+    "matrix": _module_main("experiments.run_matrix"),
+    "gil": _module_main("experiments.gil_compare"),
+    "summarize": _module_main("analysis.summarize"),
+}
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+        print(__doc__)
+        sys.exit(0 if len(sys.argv) < 2 else 2)
+    COMMANDS[sys.argv[1]](sys.argv[2:])
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,9 @@
+{
+  "name": "channel_mode_x_load",
+  "description": "TV3 - Blocking vs non-blocking theo tải. Factor: mode (2 mức) x lam (3 mức). Cố định mu_p, mu_r, K.",
+  "scenario": "channel",
+  "fixed": {"mu_p": 1.0, "mu_r": 1.0, "K": 5, "horizon": 20000, "warmup": 1000},
+  "factors": {"mode": ["blocking", "nonblocking"], "lam": [0.2, 0.35, 0.45]},
+  "replications": 5,
+  "seed0": 1
+}

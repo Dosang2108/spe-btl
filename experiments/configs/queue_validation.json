@@ -1,0 +1,9 @@
+{
+  "name": "queue_validation",
+  "description": "TV2 - Chạy cả 6 mô hình ở một mức tải để lưu bằng chứng validation (so với models/queues/analytic.py).",
+  "scenario": "queue",
+  "fixed": {"lam": 0.8, "mu": 1.0, "c": 2, "K": 6, "horizon": 20000, "warmup": 1000},
+  "factors": {"model": ["mm1", "mm1k", "mminf", "mmnn", "mmc", "mmck"]},
+  "replications": 5,
+  "seed0": 1
+}

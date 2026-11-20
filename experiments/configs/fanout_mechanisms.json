@@ -1,0 +1,9 @@
+{
+  "name": "fanout_mechanisms",
+  "description": "TV3 - So sánh cơ chế asyncio khi fan-out N yêu cầu con, có mất phản hồi và timeout theo thời gian mô phỏng. 'taskgroup' cần Python >= 3.11 (xoá khỏi danh sách nếu dùng 3.10).",
+  "scenario": "fanout",
+  "fixed": {"n": 3, "lam": 0.3, "mu_s": 1.0, "mu_c": 5.0, "timeout": 8.0, "horizon": 20000, "warmup": 1000},
+  "factors": {"mech": ["future", "gather", "as_completed", "taskgroup"], "p_loss": [0.0, 0.05]},
+  "replications": 5,
+  "seed0": 1
+}

@@ -1,0 +1,9 @@
+{
+  "name": "gil_smoke",
+  "description": "Cấu hình nhỏ để so sánh GIL / no-GIL nhanh: metric mô phỏng phải giống hệt, chỉ thời gian chạy thật được phép khác.",
+  "scenario": "fanout",
+  "fixed": {"n": 3, "lam": 0.3, "mu_s": 1.0, "mu_c": 5.0, "p_loss": 0.05, "timeout": 8.0, "horizon": 5000, "warmup": 500},
+  "factors": {"mech": ["gather", "as_completed"]},
+  "replications": 3,
+  "seed0": 1
+}
