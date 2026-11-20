@@ -1,17 +1,36 @@
 # spe-btl – BTL Đánh giá hiệu năng hệ thống (CO3007, HK261)
 
-Repo chung của nhóm 4 người. Yêu cầu duy nhất lấy từ đề `hk261_BKsyspeEvsim.pdf` và thông báo của thầy. Toàn bộ mô phỏng chạy trên bộ mô phỏng **bkitevsim** của thầy và **không sửa code gốc**.
+Repo chung của nhóm 4 người. Kế hoạch chi tiết: file "Kế hoạch phân công nhóm dev 4 người – BTL SPE" (bản chính trên Claude Docs).
+
+## Đề bài
+
+BTL học kỳ 261 là đề **asynchronous** (thầy đã xác nhận trên diễn đàn): dùng asyncio trên bộ mô phỏng **bkitevsim** của thầy để mô phỏng mô hình hàng đợi của **Node.js, Bun và Java Spring Loom**, rồi đo đạc, đánh giá và báo cáo. Ba cách hiện thực bất đồng bộ theo thầy:
+
+| Cách hiện thực | Hệ thống | Mô hình trong repo |
+|---|---|---|
+| Thread based | Spring tắt virtual thread; Spring + Loom | `models/runtimes/thread_based.py` |
+| Function based | Node.js 1 process, Node.js cluster, Bun | `models/runtimes/function_based.py` |
+| Data based | event queue và buffer tin nhắn của bkitevsim | `sim/nbloop.py`, `models/runtimes/data_based.py` |
+
+Yêu cầu lấy từ đề `hk261_BKsyspeEvsim.pdf` (mục 2, 4, 5.1, 6) và thông báo của thầy; bảng truy vết ở `docs/00-yeu-cau-de.md`. Đo server thật chỉ là tuỳ chọn.
+
+**Bài nộp:**
+- Phase 1: `Spe-Ass-Spec-<GroupName>.pdf` (đặc tả, metric, factor và tham số) kèm mã nguồn.
+- Phần develop: một file **PDF báo cáo kết quả thực thi và đánh giá đo đạc**, cùng **mã nguồn dạng `.zip`** (tên theo đề: `Spe-Ass-final-<GroupName>.zip`). PDF bao đủ mục 6.2 của đề: sơ đồ kiến trúc và lớp, workload, thí nghiệm, validation và đánh giá, user manual.
+- Phase 3: chấm chéo verification, kết quả test, dữ liệu validation.
+
+**Bài so sánh bên ngoài** (repo Java VT, Node.js, Bun trong folder `java-virtual-thread-nodejs-bun-comparision`): **chỉ để đọc**, đăng link lên diễn đàn, **không làm report** về bài này và không lấy số liệu của họ làm kết quả của nhóm. Ghi chú đọc ở `docs/02-doc-bai-so-sanh.md`.
 
 ## Cài đặt
 
-1. Cần Python ≥ 3.10. Nên dùng 3.13; muốn chạy `TaskGroup` thì cần ≥ 3.11. Không cần cài thêm thư viện nào.
+1. Cần Python ≥ 3.11 (`asyncio.TaskGroup`, `asyncio.Runner`). Nên dùng 3.13. Không cần cài thêm thư viện nào.
 2. Đặt folder này **cạnh** folder bộ mô phỏng của thầy:
    ```
    D:\Subject\dghn\
      hk261_spe_BKsyspeEvsim (1)\hk261_spe_BKsyspeEvsim\bkitevsim\...
      spe-btl\                     <- repo này
    ```
-   Nếu để chỗ khác, đặt biến môi trường `BKITEVSIM_PATH` trỏ tới thư mục chứa folder `bkitevsim`.
+   Nếu để chỗ khác, đặt biến môi trường `BKITEVSIM_PATH` trỏ tới thư mục chứa folder `bkitevsim`. **Không chép mã nguồn bkitevsim vào repo** (giấy phép chỉ cho dùng để học CO3007) và **không sửa code gốc của thầy**.
 3. Kiểm tra:
    ```
    cd D:\Subject\dghn\spe-btl
@@ -21,51 +40,59 @@ Repo chung của nhóm 4 người. Yêu cầu duy nhất lấy từ đề `hk261
 
 ## Lệnh chính
 
+`manage.py` thay cho Makefile (chạy được trên Windows). Lệnh tương đương `make verify` trong kế hoạch là `python manage.py test` (toàn bộ test) hoặc `python manage.py verify` (bản nhanh hơn).
+
 | Lệnh | Việc |
 |---|---|
 | `python manage.py samples` | Chạy 3 demo gốc của thầy. **Cả nhóm chạy và đọc trace trước** |
-| `python manage.py verify` | Test verification nhanh: lớp non-blocking và các lỗi bkitevsim |
-| `python manage.py test` | Toàn bộ test, gồm cả validation với giải tích |
+| `python manage.py test` | **Toàn bộ test** (verification + validation) bằng một lệnh |
+| `python manage.py verify` | Test lớp non-blocking, lỗi bkitevsim, mô hình runtime (bỏ validation 6 hàng đợi và mạng) |
+| `python manage.py runtime --runtime all --lam 0.9` | Client open-loop + 5 mô hình runtime: spring, loom, node, node_cluster, bun |
 | `python manage.py queue --model mmck --lam 3 --mu 1 --c 4 --K 8` | 6 mô hình hàng đợi so với giải tích |
 | `python manage.py network` | Mạng Jackson so với giải tích |
 | `python manage.py channel --lam 0.4 --K 3` | Blocking vs non-blocking |
 | `python manage.py fanout --n 3 --p-loss 0.05 --timeout 8` | So sánh `future` / `gather` / `as_completed` / `taskgroup` |
-| `python manage.py matrix experiments/configs/<x>.json` | Chạy ma trận thí nghiệm, ghi `results/raw/` |
+| `python manage.py matrix experiments/configs/<x>.json` | Chạy ma trận thí nghiệm, ghi CSV và `.meta.json` vào `results/raw/` |
 | `python manage.py gil <config> --pythons "py -3.13" "py -3.13t"` | So sánh GIL / không GIL |
 | `python manage.py summarize <csv> --by <cột>` | Bảng trung bình ± KTC 95% |
 
-Có `make` thì dùng được `make test`, `make verify`… (xem `Makefile`).
-
 ## Cấu trúc và phân công
+
+Theo bảng vai trò của kế hoạch (review chéo: TV1 duyệt TV2, TV2 duyệt TV3, TV3 duyệt TV4, TV4 duyệt TV1):
 
 ```
 spe-btl/
   manage.py          điểm chạy chung
-  common/            nạp bkitevsim, luồng ngẫu nhiên CRN, thống kê, ghi kết quả  (cả nhóm)
-  sim/               TV1: lớp non-blocking (nbloop.py), sổ lỗi bkitevsim (BUGS.md), patches/
-  models/queues/     TV2: 6 mô hình hàng đợi + công thức giải tích
-  models/network/    TV2: mạng hàng đợi Jackson
-  scenarios/         TV3: kênh blocking/non-blocking, fan-out với các cơ chế asyncio
-  experiments/       TV3 chạy, TV4 thiết kế: cấu hình thí nghiệm, so sánh GIL/no-GIL
-  results/raw/       kết quả thô do script tạo, KHÔNG sửa tay
-  analysis/          TV4: định nghĩa metric, tổng hợp KTC 95%
-  report/            TV4 ghép: báo cáo LaTeX Phase 1/2, khung chấm chéo Phase 3
-  tests/             verification + validation (TV1, TV2)
-  docs/              truy vết yêu cầu đề, quy trình nhóm
+  common/            nạp bkitevsim, luồng ngẫu nhiên CRN, thống kê, ghi kết quả   (cả nhóm)
+  sim/               TV1: lớp non-blocking (nbloop.py), launch.py (asyncio.run / Runner / custom loop),
+                          sổ lỗi bkitevsim (BUGS.md), patches/
+  models/
+    queues/          TV1: 6 mô hình một hàng đợi + công thức giải tích
+    network/         TV2: mạng hàng đợi Jackson
+    runtimes/        TV2: Spring, Spring + Loom;  TV3: Node.js, cluster, Bun;  TV1: data based
+  scenarios/         TV3: client open-loop (loadgen.py), kênh blocking/non-blocking, fan-out
+  experiments/       TV4 thiết kế, TV2/TV3 chạy: cấu hình thí nghiệm, bộ seed, GIL / không GIL
+  results/raw/       log thô do script tạo, KHÔNG sửa tay
+  analysis/          TV4: định nghĩa metric, tổng hợp KTC 95%, hình
+  report/            TV4: LaTeX cho báo cáo PDF, user manual
+  docs/              TV4: truy vết yêu cầu đề, quy trình nhóm, ghi chú đọc bài so sánh
+  tests/             TV1: verification + validation (manage.py test)
 ```
 
 Mỗi folder có `README.md` gồm: những gì đã có, checklist việc cần làm, và định nghĩa hoàn thành. Bắt đầu từ:
 - `docs/00-yeu-cau-de.md`: bảng yêu cầu đề → code → người phụ trách → trạng thái.
 - `docs/01-quy-trinh-nhom.md`: nhánh, review, quy tắc dùng AI.
 - `sim/BUGS.md`: các lỗi của bkitevsim gốc mà ai cũng phải biết trước khi code.
+- `models/runtimes/README.md`: sơ đồ hàng đợi, tham số và nguồn của 5 cấu hình runtime.
 
 ## Ba điều không được làm
 
 1. Dùng thời gian thật để điều khiển mô phỏng: `asyncio.sleep(giây thật)`, `asyncio.wait_for`, `time.time()` trong logic.
-2. Để `bucket_width` mặc định cho mô phỏng dài. Luôn dùng `bk.safe_bucket_width(horizon)` (lỗi B1).
-3. Sửa tay hoặc xoá file trong `results/raw/`.
+2. Để `bucket_width` mặc định cho mô phỏng dài. Luôn dùng `bk.safe_bucket_width(horizon)` (lỗi B1); `NBEventLoop` đã làm việc này.
+3. Sửa tay hoặc xoá file trong `results/raw/`. Mọi con số trong báo cáo phải truy về một file log thô ở đó.
 
-## Trạng thái lúc khởi tạo
+## Trạng thái hiện tại
 
-- `python manage.py test` đạt 19/19 test trên Python 3.13 (có GIL và free-threaded).
-- Còn thiếu: phần lớn tài liệu 10 bước, `asyncio.Runner` và custom loop, mở rộng mạng hàng đợi, phân tích và báo cáo. Chi tiết trong từng `README.md`.
+- `python manage.py test`: 40/40 test đạt trên Python 3.13.3 có GIL (Windows), chạy khoảng 195 giây. Chưa chạy lại trên bản free-threaded sau khi thêm mô hình runtime.
+- Đã có: 6 mô hình một hàng đợi, mạng Jackson, lớp non-blocking, 5 mô hình runtime và mô hình data based, client open-loop chạy được bằng `asyncio.run`, `asyncio.Runner` và custom event loop với kết quả giống hệt nhau, cấu hình `experiments/configs/runtime_compare.json` cùng log thô đầu tiên trong `results/raw/`.
+- Còn thiếu: tài liệu 10 bước cho Phase 1, sơ đồ hàng đợi dạng hình, quét pinning và tham số Bun, phân tích và báo cáo PDF. Chi tiết trong từng `README.md`.

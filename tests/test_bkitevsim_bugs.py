@@ -94,6 +94,12 @@ class TestOriginalBugs(unittest.TestCase):
         exc = loop._lp_coroutines[1].exception()
         self.assertIsInstance(exc, NameError, "B5: EVENT_TIMEOUT_ERROR chưa được định nghĩa")
 
+    def test_B11_event_has_no_priority_field(self):
+        import dataclasses
+        names = {f.name for f in dataclasses.fields(Event)}
+        self.assertNotIn("priority", names, "B11: Event không có trường độ ưu tiên (đề mục 5.1 yêu cầu)")
+        self.assertIn("timestamp", names)
+
     def test_B6_import_queues_first_is_circular(self):
         code = "import bkitevsim.queues"
         r = subprocess.run([sys.executable, "-c", code], cwd=bk.find_bkitevsim(), capture_output=True, text=True,

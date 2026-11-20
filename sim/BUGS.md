@@ -7,6 +7,16 @@ Chạy `python manage.py verify` để chạy lại toàn bộ bằng chứng. C
 
 Câu hỏi cho thầy (đưa lên diễn đàn môn học nếu nhóm chưa chắc): B1, B2, B4.
 
+### Phản hồi của thầy về B1 (diễn đàn, 12/11/2026)
+
+- **Câu hỏi:** một sinh viên hỏi đúng lỗi B1 (`_get_bucket_index` dùng phép chia lấy dư, `pop` không kiểm tra lại timestamp, nên event t = 1030 bị lấy ra trước) và hỏi có được sửa không.
+- **Thầy không trả lời trực tiếp** "sửa" hay "không sửa". Thầy nhắc lại phần cơ chế non-blocking: hệ điều hành cho phép tạm dừng I/O thay vì chặn, nhưng **trách nhiệm quản lý giao tiếp và bảo đảm nhất quán thuộc về tầng ứng dụng**; người phát triển phải tự thiết kế xử lý để bảo đảm đúng và tin cậy.
+- **Nhóm hiểu là:** bộ mô phỏng chỉ cung cấp cơ chế, nhóm tự chịu trách nhiệm tính đúng. Vì vậy nhóm giữ nguyên code của thầy và xử lý ở tầng ứng dụng:
+    - chọn `bucket_width` an toàn bằng `bk.safe_bucket_width(horizon)`;
+    - kiểm tra nhân quả (`CausalityError`, `_MonotonicLP`) để phát hiện ngay nếu vẫn sai thứ tự;
+    - có test chứng minh (`test_B1_*`).
+- **Còn mở:** nhóm chưa có xác nhận trực tiếp. Nếu cần, hỏi lại câu có/không: "nhóm giữ nguyên LadderQueue, chọn bucket_width ≥ 4 × end_time / 1024 và dừng mô phỏng khi phát hiện timestamp giảm, như vậy có được không ạ?"
+
 | Mã | Mức | Vị trí (file:dòng) | Mô tả ngắn | Test |
 |---|---|---|---|---|
 | B1 | Nặng | `queues/ladder_queue.py:72` | LadderQueue quay vòng, lấy event sai thứ tự | `test_B1_*` |
@@ -19,6 +29,7 @@ Câu hỏi cho thầy (đưa lên diễn đàn môn học nếu nhóm chưa ch�
 | B8 | Nhẹ | `core/logical_coProcess.py:111` | `context_switches` không bao giờ tăng | quan sát log |
 | B9 | Thiết kế | `core/logical_coProcess.py:428, 439, 458` | chỉ nhường quyền 3 lần rồi coi như các LP đã chạy xong | xem bên dưới |
 | B10 | Thiết kế | `core/logical_coProcess.py:351` | lỗi trong `handle_event` chỉ ghi log, không dừng mô phỏng | xem bên dưới |
+| B11 | Trung bình | `core/event.py:22` | `Event` không có trường độ ưu tiên, trái mục 5.1 của đề | `test_B11_*` |
 
 ## B1. LadderQueue quay vòng và lấy event sai thứ tự
 
@@ -75,4 +86,10 @@ Câu hỏi cho thầy (đưa lên diễn đàn môn học nếu nhóm chưa ch�
 ## B10. Lỗi bị nuốt
 
 - `handle_event` ném lỗi thì loop gốc chỉ `logger.error` rồi chạy tiếp, nên kết quả sai mà không ai biết.
-- **Nhóm xử lý:** `NBEventLoop` để lỗi nổi lên và dừng mô phỏng.
+- **Nhóm xử lý:** `NBEventLoop` để lỗi nổi lên và dừng mô phỏng. Lỗi trong tác vụ con (`spawn`) được ghi lại qua done-callback và ném ra ở bước drain kế tiếp.
+
+## B11. `Event` không có độ ưu tiên
+
+- Mục 5.1 của đề yêu cầu event queue sắp theo **timestamp và độ ưu tiên**. `Event` (dataclass `order=True`) chỉ có `timestamp, sender_id, receiver_id, event_type, payload, event_id`; LadderQueue chỉ sắp theo timestamp.
+- Hệ quả: không có cách nào chỉ định event nào được giao trước khi hai event cùng timestamp.
+- **Nhóm xử lý:** chưa có. TV1 cần chọn cách thêm độ ưu tiên ở tầng của nhóm (kế thừa hoặc khoá sắp xếp riêng trong `sim/`), không sửa code của thầy. Các mô hình runtime hiện không cần độ ưu tiên: buffer tin nhắn là FIFO.

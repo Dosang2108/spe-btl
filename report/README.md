@@ -16,7 +16,9 @@
 | Kỹ thuật đánh giá | 6 | TV1 | `sim/README.md` |
 | Workload | 7 | TV3 | `scenarios/README.md` |
 
-## Phase 2: `Spe-Ass-final-<GroupName>.zip`
+## Bài nộp phần develop: PDF báo cáo + mã nguồn `.zip`
+
+Như các BTL khác, bài nộp gồm **một file PDF báo cáo kết quả thực thi và đánh giá đo đạc** và **mã nguồn dạng `.zip`** (tên theo mục 6.2 của đề: `Spe-Ass-final-<GroupName>.zip`, kèm bài Phase 1). Mã nguồn `.zip` không chứa code bkitevsim của thầy. Nội dung PDF bao đủ các thành phần mục 6.2:
 
 | Thành phần đề yêu cầu | Người phụ trách | Nguồn |
 |---|---|---|

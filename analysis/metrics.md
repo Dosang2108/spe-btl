@@ -47,6 +47,30 @@ Cách lấy mẫu chung:
 | wasted_frac | phần thời gian server phục vụ yêu cầu con sau khi yêu cầu gốc đã thất bại hoặc bị bỏ |
 | cpu_util, server_util | mức bận CPU client; mức bận trung bình của server |
 
+## Client open-loop + mô hình runtime (`scenarios/loadgen.py`, `models/runtimes/`)
+
+Đơn vị thời gian ms. Chỉ tính request gốc đến sau warm-up; `span = horizon − warmup`.
+
+| Metric | Công thức / ý nghĩa | Đơn vị | Khung PE3 |
+|---|---|---|---|
+| X (goodput) | số request ok / span | request/ms | tốc độ, phục vụ đúng |
+| X_all | số request đã có kết quả (ok, timeout, reject, error) / span | request/ms | tốc độ |
+| latency_mean, latency_p95, latency_p99 | thời gian từ lúc request đến tới lúc mọi lời gọi con trả ok; p95, p99 theo nearest-rank; chỉ tính request ok | ms | thời gian |
+| P_timeout | số request hết giờ ở client (theo thời gian mô phỏng) / số request đến | tỉ lệ | không phục vụ được |
+| P_reject | số request bị server từ chối vì đủ K / số request đến | tỉ lệ | không phục vụ được |
+| P_error | số request lỗi (vd hết `db_timeout` khi chờ kết nối Hikari) / số request đến | tỉ lệ | phục vụ sai |
+| arrivals, ok, timeouts, rejects, errors, in_flight | số đếm; kiểm tra bảo toàn: arrivals = ok + timeouts + rejects + errors + in_flight | request | verification |
+| late_responses | response đến sau khi client đã bỏ (timeout hoặc huỷ): server làm việc vô ích | request | tài nguyên |
+| cancelled_calls | lời gọi con bị TaskGroup huỷ vì một lời gọi anh em lỗi | lời gọi | vòng đời tác vụ |
+| L_server | (1/T) ∫ số request trong server dt | request | theo thời gian |
+| u_cpu | mức bận trung bình của trạm CPU: core (spring), carrier (loom), event loop (node, bun, trung bình các worker với cluster), consumer (mq) | tỉ lệ | tài nguyên |
+| u_threads, Lq_threads | mức bận và độ dài hàng chờ thread Tomcat (spring) | tỉ lệ; request | tài nguyên |
+| u_db, Lq_db, db_timeouts | mức bận, hàng chờ pool Hikari; số lần hết giờ chờ kết nối (spring, loom) | tỉ lệ; request; lần | tài nguyên |
+| u_pool, Lq_pool | mức bận, hàng chờ libuv thread pool (node, node_cluster, bun) | tỉ lệ; request | tài nguyên |
+| pinned | số request bị ghim carrier (loom) | request | – |
+
+Tên metric `u_*` và `Lq_*` chỉ xuất hiện ở runtime có trạm tương ứng; ô trống trong CSV nghĩa là runtime đó không có trạm này.
+
 ## Hiệu năng của chính bộ mô phỏng (dùng cho so sánh GIL / không GIL)
 
 | Metric | Ý nghĩa |

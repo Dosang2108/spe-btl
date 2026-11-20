@@ -20,7 +20,12 @@ def _fanout(**kw):
     return run(**kw)
 
 
-SCENARIOS = {"queue": _queue, "channel": _channel, "fanout": _fanout}
+def _runtime(**kw):
+    from scenarios.loadgen import run
+    return run(**kw)
+
+
+SCENARIOS = {"queue": _queue, "channel": _channel, "fanout": _fanout, "runtime": _runtime}
 
 
 def run_scenario(name: str, **params) -> dict:

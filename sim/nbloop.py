@@ -156,7 +156,8 @@ class NBProcess(BkSysCoLogicalProcess):
         self._waiters: dict[str, collections.deque] = collections.defaultdict(collections.deque)
         self._timers: dict[int, asyncio.Future] = {}
         self._tokens = itertools.count()
-        self._children: list[asyncio.Task] = []
+        self._children: dict[asyncio.Task, None] = {}   # tác vụ con còn sống, giữ thứ tự tạo
+        self._child_error: BaseException | None = None   # lỗi đầu tiên của một tác vụ con
         self.msg_delivered = 0
         self.timeouts_fired = 0
 
@@ -229,20 +230,22 @@ class NBProcess(BkSysCoLogicalProcess):
     # ---- vòng đời tác vụ ----
     def spawn(self, coro) -> asyncio.Task:
         task = asyncio.get_running_loop().create_task(coro)
-        self._children.append(task)
-        if len(self._children) > 256:
-            self._raise_child_errors()
+        self._children[task] = None
+        task.add_done_callback(self._child_done)
         return task
 
+    def _child_done(self, task: asyncio.Task) -> None:
+        # Gọi qua call_soon khi tác vụ xong, nên chạy xong trước khi NBEventLoop._drain() kết thúc.
+        # Thay cho việc quét toàn bộ danh sách tác vụ con mỗi bước (O(n^2) khi có nhiều request chờ).
+        self._children.pop(task, None)
+        if not task.cancelled():
+            exc = task.exception()
+            if exc is not None and self._child_error is None:
+                self._child_error = exc
+
     def _raise_child_errors(self) -> None:
-        alive = []
-        for t in self._children:
-            if t.done():
-                if not t.cancelled() and t.exception() is not None:
-                    raise t.exception()
-            else:
-                alive.append(t)
-        self._children = alive
+        if self._child_error is not None:
+            raise self._child_error
 
     def _live_children(self) -> list[asyncio.Task]:
         return [t for t in self._children if not t.done()]
@@ -267,7 +270,12 @@ class SimResource:
         self.busy = TimeWeighted()
         self.queue = TimeWeighted()
 
-    async def acquire(self) -> None:
+    async def acquire(self, timeout: float | None = None) -> None:
+        """Xin một đơn vị tài nguyên, chờ FIFO nếu hết.
+
+        timeout: thời gian chờ tối đa tính bằng THỜI GIAN MÔ PHỎNG (vd: connectionTimeout của Hikari).
+        Hết giờ thì ném SimTimeout và rời hàng chờ; hẹn giờ là event __TIMER__ như NBProcess.recv.
+        """
         if self.in_use < self.capacity and not self._waiters:
             self.in_use += 1
             self.busy.update(self.owner.now, self.in_use)
@@ -275,12 +283,31 @@ class SimResource:
         fut = asyncio.get_running_loop().create_future()
         self._waiters.append(fut)
         self.queue.update(self.owner.now, len(self._waiters))
+        if timeout is not None:
+            if timeout < 0:
+                raise ValueError("timeout phải >= 0")
+            tok = next(self.owner._tokens)
+            self.owner._timers[tok] = fut
+            self.owner.send(self.owner.lp_id, self.owner.TIMER, payload=tok, delay=timeout)
         try:
             await fut  # quyền dùng được chuyển thẳng từ release(), in_use không đổi
+        except SimTimeout:
+            self._leave(fut)
+            raise
         except asyncio.CancelledError:
             if fut.done() and not fut.cancelled():
                 self.release()  # đã được cấp nhưng bị huỷ ngay sau đó: trả lại
+            else:
+                self._leave(fut)
             raise
+
+    def _leave(self, fut) -> None:
+        """Bỏ một future đã hết giờ / bị huỷ khỏi hàng chờ để độ dài hàng chờ đúng."""
+        try:
+            self._waiters.remove(fut)
+        except ValueError:
+            return
+        self.queue.update(self.owner.now, len(self._waiters))
 
     def release(self) -> None:
         while self._waiters:

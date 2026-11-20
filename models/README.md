@@ -1,7 +1,14 @@
-# TV2 – Mô hình hàng đợi và giải tích
+# models – Mô hình hàng đợi, mạng hàng đợi và mô hình runtime
 
-**Mục đề phụ trách:** 2.1 (6 mô hình), 2.2 (mạng hàng đợi), 2.3 (thiết kế tham chiếu); bước 1, 2, 4, 5; validation.
-**Review chéo:** TV1.
+Phân công theo kế hoạch:
+
+| Folder | Người | Mục đề | Review chéo |
+|---|---|---|---|
+| `queues/` | TV1 | 2.1 (6 mô hình một hàng đợi), validation với giải tích | TV4 |
+| `network/` | TV2 | 2.2–2.3 (mạng hàng đợi, thiết kế tham chiếu); bước 1, 2 | TV1 |
+| `runtimes/` | TV2 (Spring, Loom), TV3 (Node.js, cluster, Bun), TV1 (data based) | 2.2, 4; bước 4, 5 | TV1 cho TV2, TV2 cho TV3, TV4 cho TV1 |
+
+Sáu mô hình một hàng đợi là bước kiểm chứng bộ mô phỏng trước khi mô hình 3 runtime. Mô hình của 3 runtime chính là các mạng hàng đợi, dựng lại từ các trạm đã kiểm chứng: `SimResource` (trạm FIFO c server) và trạm trễ M/M/∞. Chi tiết: `runtimes/README.md`.
 
 ## Đã có sẵn trong folder
 
@@ -11,6 +18,10 @@
 | `queues/station.py` | `SourceLP` (arrival event), `StationLP` (server M/M/c/K tổng quát), `SinkLP`, chạy trên `SequentialEventDispatcher` của thầy |
 | `queues/run_queue.py` | So mô phỏng với giải tích, in bảng kèm KTC 95% |
 | `network/jackson.py` | Mạng Jackson 2 trạm có vòng phản hồi, kèm lời giải giải tích |
+| `runtimes/thread_based.py` | Spring tắt virtual thread (Tomcat threads + Hikari), Spring + Loom (carrier, pinning, JDK) |
+| `runtimes/function_based.py` | Node.js 1 process, Node.js cluster, Bun (event loop + libuv thread pool) |
+| `runtimes/data_based.py` | Hàng đợi tin nhắn có sức chứa K, c consumer |
+| `runtimes/registry.py` | Tên runtime -> lớp + tham số mặc định (`spring`, `loom`, `node`, `node_cluster`, `bun`, `mq`) |
 
 Ánh xạ 6 mô hình sang `(c, K)`:
 
@@ -27,8 +38,8 @@ Mạng: `python manage.py network --lam 1.2 --q 0.2`
 
 ## Việc cần làm
 
-- [ ] Bước 1–2 cho bài nộp Phase 1: mục tiêu, ranh giới hệ thống, dịch vụ và các kết quả (đúng / sai / không phục vụ được) của hệ thống giao tiếp bất đồng bộ nhóm chọn.
-- [ ] **Ánh xạ tham số** bài toán thật sang tham số hàng đợi (λ, µ, c, K, xác suất định tuyến), theo mục 1 của đề. Bảng ánh xạ phải dùng được cho cả hai kịch bản trong `scenarios/`.
+- [ ] TV2, bước 1–2 cho bài nộp Phase 1: mục tiêu, ranh giới hệ thống (client, server, DB), dịch vụ và các kết quả (thành công, lỗi, timeout, bị từ chối) của server Node.js, Bun, Spring, Spring Loom.
+- [ ] TV2, TV3: **ánh xạ tham số** bài toán thật sang tham số hàng đợi (λ, µ, c, K, xác suất định tuyến), theo mục 1 của đề. Bản đầu nằm trong `runtimes/README.md`; cần đưa vào báo cáo Phase 1.
 - [ ] Đọc hiểu `analytic.py` và tự kiểm lại công thức với slide PE4. Ghi nguồn công thức vào báo cáo.
 - [ ] Chạy validation đầy đủ (horizon ≥ 20000, `--reps 10`) cho cả 6 mô hình ở ít nhất 2 mức tải (ρ ≈ 0,5 và ρ ≈ 0,9). Lưu bằng `python manage.py matrix experiments/configs/queue_validation.json`.
     - DoD: mọi metric nằm trong KTC 95% hoặc lệch dưới 2%.

@@ -1,4 +1,4 @@
-# experiments – Ma trận thí nghiệm (TV3 chạy, TV4 thiết kế)
+# experiments – Ma trận thí nghiệm (TV4 thiết kế, TV2/TV3 chạy)
 
 Mỗi thí nghiệm là một file JSON trong `configs/`. Chạy bằng:
 
@@ -6,10 +6,11 @@ Mỗi thí nghiệm là một file JSON trong `configs/`. Chạy bằng:
 python manage.py matrix experiments/configs/<tên>.json
 ```
 
-Kết quả được ghi vào `results/raw/<name>__<thời gian>__<python>.csv`, mỗi dòng là một lần chạy.
+Kết quả được ghi vào `results/raw/<name>__<thời gian>__<python>.csv` (mỗi dòng là một lần chạy) và `results/raw/<cùng tên>.meta.json` (commit, có thay đổi chưa commit không, cấu hình đầy đủ, phiên bản Python, GIL, CPU).
 
 | File | Mục đích | Factor |
 |---|---|---|
+| `runtime_compare.json` | **So sánh 5 cấu hình runtime** (spring, loom, node, node_cluster, bun) trên cùng workload và cùng bộ seed | runtime × λ |
 | `queue_validation.json` | Lưu bằng chứng validation 6 mô hình | model |
 | `channel_mode_x_load.json` | Blocking vs non-blocking theo tải | mode × λ |
 | `fanout_mechanisms.json` | So sánh cơ chế asyncio có lỗi giao tiếp | mech × p_loss |

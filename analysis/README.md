@@ -19,8 +19,7 @@ python manage.py summarize "results/raw/channel_mode_x_load__*.csv" --by mode,la
 ## Việc cần làm
 
 - [ ] **Bước 3:** hoàn thiện `metrics.md` theo khung thời gian – tốc độ – tài nguyên của slide PE3. Mỗi metric có công thức, đơn vị, lý do chọn, và cách lấy từ log. Đây là phần bắt buộc của Phase 1.
-- [ ] **Đối chiếu bên ngoài:** đọc các so sánh Node.js / Bun / Spring Loom, kể cả repo nhóm đã tìm (folder `java-virtual-thread-nodejs-bun-comparision`). Ghi lại họ đo thế nào và đo đã chuẩn chưa, theo 10 bước và các lỗi thường gặp trong slide PE2.
-    - Lưu ý: repo đó chỉ là tài liệu tham khảo nhóm tự đề xuất, **không phải yêu cầu BTL**.
+- [ ] **Bài so sánh bên ngoài:** đọc repo nhóm đã chọn (folder `java-virtual-thread-nodejs-bun-comparision`) và đăng link lên mục thầy mở trên diễn đàn. **Không làm report về bài này**, không lấy số liệu của họ làm kết quả. Chỉ ghi chú nội bộ về chỗ họ làm thiếu căn cứ trong `docs/02-doc-bai-so-sanh.md`.
 - [ ] **Bước 8:** chốt ma trận thí nghiệm (2^k r hoặc quét tham số), số lần lặp và bộ seed. Viết vào `experiments/configs/` trước khi TV3 chạy thí nghiệm chính.
 - [ ] **Bước 9:**
     - [ ] KTC 95%;

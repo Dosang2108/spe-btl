@@ -3,11 +3,12 @@
     python manage.py check                 kiểm tra môi trường: đường dẫn bkitevsim, Python, GIL
     python manage.py samples               chạy 3 demo gốc của thầy (bắt buộc đọc trace trước khi code)
     python manage.py test                  chạy toàn bộ test (verification + validation)
-    python manage.py verify                chỉ chạy test verification nhanh (lớp non-blocking, lỗi bkitevsim)
+    python manage.py verify                test nhanh hơn: lớp non-blocking, lỗi bkitevsim, mô hình runtime
     python manage.py queue   ...           TV2: validation 6 mô hình hàng đợi    (--help để xem tham số)
     python manage.py network ...           TV2: validation mạng Jackson
     python manage.py channel ...           TV3: blocking vs non-blocking
     python manage.py fanout  ...           TV3: so sánh future / gather / as_completed / taskgroup
+    python manage.py runtime ...           TV2/TV3: client open-loop + mô hình Spring, Loom, Node.js, cluster, Bun
     python manage.py matrix  <config.json> TV3/TV4: chạy ma trận thí nghiệm, ghi results/raw/
     python manage.py gil <config.json> --pythons <py1> <py2>   so sánh GIL / no-GIL
     python manage.py summarize <csv...> --by <cột>             TV4: bảng trung bình ± KTC 95%
@@ -58,7 +59,7 @@ def cmd_test(_argv):
 
 
 def cmd_verify(_argv):
-    _run_tests("test_[nb]*.py")  # test_nbloop.py, test_bkitevsim_bugs.py
+    _run_tests("test_[nbr]*.py")  # test_nbloop.py, test_bkitevsim_bugs.py, test_runtimes.py
 
 
 def _module_main(modname):
@@ -77,6 +78,7 @@ COMMANDS = {
     "network": _module_main("models.network.jackson"),
     "channel": _module_main("scenarios.channel"),
     "fanout": _module_main("scenarios.fanout"),
+    "runtime": _module_main("scenarios.loadgen"),
     "matrix": _module_main("experiments.run_matrix"),
     "gil": _module_main("experiments.gil_compare"),
     "summarize": _module_main("analysis.summarize"),
@@ -84,6 +86,10 @@ COMMANDS = {
 
 
 def main():
+    # Windows: stdout chuyển hướng ra file dùng cp1252, in tiếng Việt sẽ UnicodeEncodeError
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
         print(__doc__)
         sys.exit(0 if len(sys.argv) < 2 else 2)

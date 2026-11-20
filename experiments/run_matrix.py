@@ -19,8 +19,12 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import os
+import platform
+import subprocess
 import time
 
+from common.bk import ROOT
 from common.results import raw_path, runtime_info, write_rows
 from experiments.registry import run_scenario
 
@@ -62,9 +66,39 @@ def run_config(cfg: dict, out: str | None = None, quiet: bool = False) -> str:
                 print(f"[{k}/{total}] {factors} seed={seed}  ({wall:.2f}s)")
     path = out or raw_path(cfg["name"])
     write_rows(path, rows)
+    meta = write_meta(path, cfg, info)
     if not quiet:
         print(f"Đã ghi {len(rows)} dòng vào {path}")
+        print(f"Thông tin lần chạy (commit, cấu hình, máy): {meta}")
     return path
+
+
+def _git(*args: str) -> str:
+    try:
+        r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=10)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def write_meta(csv_path: str, cfg: dict, info: dict) -> str:
+    """Ghi <csv>.meta.json: commit, có thay đổi chưa commit không, cấu hình đầy đủ, Python/GIL, CPU.
+
+    Kế hoạch nhóm yêu cầu mỗi lần chạy ghi đủ commit hash, cấu hình, seed, phiên bản Python, GIL, máy.
+    Không ghi tên máy hay tên người dùng.
+    """
+    meta = {
+        "csv": os.path.basename(csv_path),
+        "git_commit": _git("rev-parse", "HEAD") or "unknown",
+        "git_dirty": bool(_git("status", "--porcelain")),
+        "config": cfg,
+        "runtime": info,
+        "machine": {"arch": platform.machine(), "processor": platform.processor(), "cpu_count": os.cpu_count()},
+    }
+    meta_path = os.path.splitext(csv_path)[0] + ".meta.json"
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=2)
+    return meta_path
 
 
 def main(argv=None) -> None:
