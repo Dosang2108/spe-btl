@@ -88,6 +88,7 @@ spe-btl/
 ```
 
 Mỗi folder có `README.md` gồm: những gì đã có, checklist việc cần làm, và định nghĩa hoàn thành. Bắt đầu từ:
+- `docs/03-huong-dan-doc-code.md`: **hướng dẫn đọc code, chạy mô phỏng và đọc metric** (luồng một request, các bẫy khi đọc kết quả, bài tập tự kiểm tra).
 - `docs/00-yeu-cau-de.md`: bảng yêu cầu đề → code → người phụ trách → trạng thái.
 - `docs/01-quy-trinh-nhom.md`: nhánh, review, quy tắc dùng AI.
 - `sim/BUGS.md`: các lỗi của bkitevsim gốc mà ai cũng phải biết trước khi code.
