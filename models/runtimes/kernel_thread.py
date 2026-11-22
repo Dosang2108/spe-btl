@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import itertools
 
-from models.runtimes.base import DbMixin, RuntimeServer
+from models.runtimes.base import DbMixin, RuntimeServer, check_scales
 
 TOMCAT_MAX_CONNECTIONS = 8192   # Tomcat NIO maxConnections mặc định
 TOMCAT_ACCEPT_COUNT = 100       # Tomcat acceptCount mặc định
@@ -139,10 +139,12 @@ class SpringPlatformThreads(DbMixin, RuntimeServer):
 
     def __init__(self, lp_id: int, streams, warmup: float, threads: int = 200, cores: int | None = 4,
                  db_pool: int | None = 50, db_timeout: float | None = 30000.0, K: int | None = TOMCAT_K,
-                 name: str = "spring"):
+                 cpu_scale: float = 1.0, io_scale: float = 1.0, name: str = "spring"):
         super().__init__(lp_id, name, streams, warmup, K=K)
         if K is not None and K < threads:
             raise ValueError("K phải >= threads")
+        check_scales(cpu_scale, io_scale)
+        self.cpu_scale, self.io_scale = cpu_scale, io_scale
         self.threads = self.resource("threads", threads)
         self.cpu = self.resource("cpu", cores)
         self.db = self.resource("db", db_pool)
@@ -152,10 +154,10 @@ class SpringPlatformThreads(DbMixin, RuntimeServer):
     async def handle(self, req: dict) -> str:
         await self.threads.acquire()          # chờ thread Tomcat (hàng chờ của connector)
         try:
-            await self.hold(self.cpu, req["cpu_pre"])
-            if not await self.io_step(req):   # I/O chặn: thread vẫn bị giữ trong lúc chờ
+            await self.hold(self.cpu, req["cpu_pre"] * self.cpu_scale)
+            if not await self.io_step(req, req["io"] * self.io_scale):   # I/O chặn: thread vẫn bị giữ
                 return "error"
-            await self.hold(self.cpu, req["cpu_post"])
+            await self.hold(self.cpu, req["cpu_post"] * self.cpu_scale)
             return "ok"
         finally:
             self.threads.release()

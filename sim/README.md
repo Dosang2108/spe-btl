@@ -34,7 +34,7 @@ def on_message(self, ev) -> bool          # xử lý ngay lúc tin đến (vd: k
     - DoD: một trang giải thích 3 dispatcher (Sequential, Distributed, BkSysCoEventLoop) đều chạy tuần tự một luồng.
     - DoD: giải thích vì sao `distributed_sequential_app` thực tế chạy `BkSysCoEventLoop` (`Simulation._create_dispatcher` tự đổi khi thấy LP coroutine).
 - [ ] Đọc kỹ `nbloop.py`, chạy `python manage.py verify`. Trình bày cho nhóm cách `_drain()` phát hiện tĩnh lặng và cách timeout chạy bằng event `__TIMER__`.
-- [ ] Rà lại `BUGS.md`: tự tái hiện từng lỗi, bổ sung lỗi mới nếu thấy, và hỏi thầy những điểm chưa chắc (B1, B2, B4) trên diễn đàn.
+- [ ] Rà lại `BUGS.md`: tự tái hiện từng lỗi, bổ sung lỗi mới nếu thấy, và hỏi thầy những điểm chưa chắc (B2, B4) trên diễn đàn. B1 thầy đã trả lời là được sửa (xem `BUGS.md`).
 - [ ] Bổ sung phần còn thiếu của mục 5.1: **lỗi giao tiếp** ở mức lớp nền, ví dụ `send(..., loss_prob=p)` dùng luồng ngẫu nhiên riêng. Hiện mới làm ở mức kịch bản (`p_loss` trong `fanout.py`).
 - [ ] Thêm các test verification còn thiếu theo slide PE7:
     - [ ] trace mức event cho một ca nhỏ, so tay với kết quả mong đợi;

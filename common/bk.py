@@ -2,7 +2,8 @@
 
 Thứ tự tìm:
   1. Biến môi trường BKITEVSIM_PATH (trỏ tới thư mục chứa folder `bkitevsim/`).
-  2. Các thư mục anh em của spe-btl có tên hk261_spe_BKsyspeEvsim*/hk261_spe_BKsyspeEvsim.
+  2. Các thư mục anh em của spe-btl: hk261_spe_BKsyspeEvsim*/hk261_spe_BKsyspeEvsim (lồng hai cấp)
+     hoặc hk261_spe_BKsyspeEvsim* (một cấp), miễn là bên trong có bkitevsim/core.
   3. spe-btl/vendor/hk261_spe_BKsyspeEvsim (nếu nhóm muốn chép kèm).
 """
 from __future__ import annotations
@@ -22,7 +23,10 @@ def find_bkitevsim() -> str:
     if env:
         candidates.append(env)
     parent = os.path.dirname(ROOT)
+    # bản giải nén có thể lồng hai cấp (".../hk261_spe_BKsyspeEvsim (1)/hk261_spe_BKsyspeEvsim/bkitevsim")
+    # hoặc một cấp (".../hk261_spe_BKsyspeEvsim/bkitevsim"); thử cả hai
     candidates += sorted(glob.glob(os.path.join(glob.escape(parent), "hk261_spe_BKsyspeEvsim*", "hk261_spe_BKsyspeEvsim")))
+    candidates += sorted(glob.glob(os.path.join(glob.escape(parent), "hk261_spe_BKsyspeEvsim*")))
     candidates.append(os.path.join(ROOT, "vendor", "hk261_spe_BKsyspeEvsim"))
     for c in candidates:
         if c and os.path.isdir(os.path.join(c, "bkitevsim", "core")):

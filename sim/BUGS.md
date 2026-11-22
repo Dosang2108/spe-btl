@@ -1,21 +1,22 @@
 # Sổ lỗi bkitevsim (bản thầy phát, chưa sửa)
 
 TV1 quản lý file này. Mỗi lỗi có: vị trí, cách tái hiện (test tự động), ảnh hưởng, cách nhóm xử lý.
-**Không sửa trực tiếp code của thầy.** Nhóm xử lý bằng cách kế thừa (`sim/nbloop.py`), chọn tham số an toàn (`common/bk.py`) hoặc vá trong `sim/patches/`.
+Nhóm **không sửa thẳng file của thầy** (repo không chứa code bkitevsim, giấy phép chỉ cho dùng để học CO3007). Nhóm xử lý bằng cách kế thừa (`sim/nbloop.py`), chọn tham số an toàn (`common/bk.py`) hoặc vá trong `sim/patches/`. Thầy đã cho phép sửa lỗi (xem phản hồi về B1 bên dưới), nên vá trong `sim/patches/` là hợp lệ khi cần.
 
 Chạy `python manage.py verify` để chạy lại toàn bộ bằng chứng. Các test trong `tests/test_bkitevsim_bugs.py` **khẳng định lỗi còn tồn tại**. Nếu một test thất bại, nghĩa là thầy đã sửa lỗi đó: cập nhật file này.
 
-Câu hỏi cho thầy (đưa lên diễn đàn môn học nếu nhóm chưa chắc): B1, B2, B4.
+Câu hỏi còn có thể hỏi thầy nếu nhóm chưa chắc: B2, B4. B1 đã có câu trả lời.
 
-### Phản hồi của thầy về B1 (diễn đàn, 12/11/2026)
+### Phản hồi của thầy về B1 (diễn đàn "Hỏi đáp về nội dung BTL", 12/11/2026)
 
-- **Câu hỏi:** một sinh viên hỏi đúng lỗi B1 (`_get_bucket_index` dùng phép chia lấy dư, `pop` không kiểm tra lại timestamp, nên event t = 1030 bị lấy ra trước) và hỏi có được sửa không.
-- **Thầy không trả lời trực tiếp** "sửa" hay "không sửa". Thầy nhắc lại phần cơ chế non-blocking: hệ điều hành cho phép tạm dừng I/O thay vì chặn, nhưng **trách nhiệm quản lý giao tiếp và bảo đảm nhất quán thuộc về tầng ứng dụng**; người phát triển phải tự thiết kế xử lý để bảo đảm đúng và tin cậy.
-- **Nhóm hiểu là:** bộ mô phỏng chỉ cung cấp cơ chế, nhóm tự chịu trách nhiệm tính đúng. Vì vậy nhóm giữ nguyên code của thầy và xử lý ở tầng ứng dụng:
+- **Câu hỏi:** một sinh viên (nhóm khác) hỏi đúng lỗi B1 (`_get_bucket_index` dùng phép chia lấy dư, `pop` không kiểm tra lại timestamp, nên event t = 1030 bị lấy ra trước) và hỏi có được sửa không.
+- **Thầy trả lời:** "Được nhé, mình không có nhiều thời gian test nên có thể bỏ sót, em có thể sửa nếu bị lỗi nhé." Tức là **được phép sửa** lỗi của bộ mô phỏng.
+- Trong cùng chủ đề, thầy nhắc lại phần cơ chế non-blocking: **trách nhiệm quản lý giao tiếp và bảo đảm nhất quán thuộc về tầng ứng dụng**.
+- **Cách nhóm xử lý B1** (đủ để kết quả đúng, không cần vá LadderQueue):
     - chọn `bucket_width` an toàn bằng `bk.safe_bucket_width(horizon)`;
     - kiểm tra nhân quả (`CausalityError`, `_MonotonicLP`) để phát hiện ngay nếu vẫn sai thứ tự;
     - có test chứng minh (`test_B1_*`).
-- **Còn mở:** nhóm chưa có xác nhận trực tiếp. Nếu cần, hỏi lại câu có/không: "nhóm giữ nguyên LadderQueue, chọn bucket_width ≥ 4 × end_time / 1024 và dừng mô phỏng khi phát hiện timestamp giảm, như vậy có được không ạ?"
+- Nếu sau này cần vá thẳng hành vi của LadderQueue (ví dụ mô phỏng có horizon không biết trước), đặt bản vá trong `sim/patches/` theo quy tắc ở `sim/patches/README.md`, ghi rõ là đã được thầy cho phép.
 
 | Mã | Mức | Vị trí (file:dòng) | Mô tả ngắn | Test |
 |---|---|---|---|---|

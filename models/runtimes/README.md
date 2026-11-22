@@ -89,10 +89,10 @@ mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử
 | `pool_size` | node, node_cluster | thread | 4 | ≥ 1 | libuv thread pool mặc định 4, đổi bằng `UV_THREADPOOL_SIZE` [5] |
 | `pool_size` | asyncio | thread | 8 | ≥ 1 | default executor của asyncio là `ThreadPoolExecutor` mặc định [7] |
 | `pool_size` | bun | thread | 4 (cấu hình so sánh: 16) | ≥ 1 | tổng số thread I/O file, chia chung cho mọi Worker. Chưa có nguồn cho kích thước thật; `runtime_compare.json` đặt 16 = 4 × 4 để bằng tổng của node_cluster, nên bun và node_cluster chỉ khác nhau ở process hay thread |
-| `io_pool` | node, asyncio, bun, py_* | kết nối | None | ≥ 1 hoặc None | I/O mạng mặc định là trạm trễ; đặt N để mô phỏng pool của driver DB |
+| `io_pool` | node, asyncio, bun, py_*, node_cluster | kết nối | None (cấu hình so sánh: 50; node_cluster 12 mỗi process) | ≥ 1 hoặc None | giới hạn số truy vấn DB (`io_kind = db`) đồng thời, như pool của driver DB. `runtime_compare.json` đặt 50 để **bằng `db_pool` của Spring/Loom**, nên mọi runtime có cùng giới hạn kết nối DB; với node_cluster mỗi process có pool riêng nên đặt 12 × 4 = 48 |
 | `workers` | node_cluster | process | 4 | 1 .. cores | mỗi worker một core; cluster nhiều worker hơn core chưa được mô hình hoá |
 | `dispatch` | node_cluster, bun | – | `rr` | `rr`, `random` | primary của cluster chia round-robin trên mọi nền tảng trừ Windows [6]; với bun là cách ứng dụng chia việc cho Worker |
-| `cpu_scale`, `io_scale` | event loop, bun, py_* | hệ số | 1.0 | > 0 | khác biệt tốc độ thực thi giữa các hệ thống; chỉ điền từ số đo của phần A (hệ thống thật), không đoán |
+| `cpu_scale`, `io_scale` | mọi runtime trừ mq | hệ số | 1.0 | > 0 | khác biệt tốc độ thực thi giữa các hệ thống; chỉ điền từ số đo của phần A (hệ thống thật), không đoán |
 | `consumers` | mq | consumer | 1 | 1 .. K | số tiến trình lấy tin ra xử lý |
 
 ## Giả định (mỗi giả định có nguồn hoặc được đưa thành tham số)
@@ -130,6 +130,10 @@ mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử
 | loom | CPU = 0, không pin | carrier không bận, W = E[io] |
 | loom | CPU = 0, `p_pin = 1`, JDK 21 | M/M/c trên carrier, phục vụ = io |
 | loom | `p_pin = 1`, JDK 24 | giống hệt không pin, cùng seed |
+| loom | `cpu_scale = 0.5`, I/O = 0, 2 core | M/M/2 với µ = 2 |
+| loom | CPU = 0, `io_scale = 2` | W = 2 × E[io] |
+| spring | `cpu_scale = 0.5`, I/O = 0, 2 thread, `cores=None` | M/M/2 với µ = 2 |
+| spring, loom | `cpu_scale = io_scale = 1` | giống hệt khi không truyền, cùng seed |
 | mq | 1 consumer, K = 3, I/O = 0 | M/M/1/K (P_block, L, U) |
 
 ## Lệnh

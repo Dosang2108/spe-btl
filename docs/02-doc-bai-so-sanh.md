@@ -3,7 +3,7 @@
 Người phụ trách: TV4. Theo kế hoạch: nhóm tìm một bài so sánh có sẵn của người khác và đăng link lên mục thầy mở trên diễn đàn. **Không làm report về bài này.** Mục đích là đọc để thấy ứng dụng thực tế của môn học và nhận ra chỗ họ làm thiếu căn cứ, không làm theo họ. **Không lấy số liệu của họ làm kết quả của nhóm.**
 
 - Bài đã chọn: repo so sánh Java virtual thread, Node.js, Bun: https://github.com/serwreckerrr/java-virtual-thread-nodejs-bun-comparision (bản clone nằm cạnh repo này, folder `java-virtual-thread-nodejs-bun-comparision`).
-- Trạng thái: chưa đăng link lên diễn đàn.
+- Trạng thái: đã đăng link lên diễn đàn.
 
 ## Chỗ thiếu căn cứ đã kiểm chứng
 

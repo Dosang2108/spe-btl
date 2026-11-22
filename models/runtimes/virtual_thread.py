@@ -17,7 +17,7 @@ SpringPlatformThreads trong kernel_thread.py.
 """
 from __future__ import annotations
 
-from models.runtimes.base import DbMixin, RuntimeServer
+from models.runtimes.base import DbMixin, RuntimeServer, check_scales
 from models.runtimes.kernel_thread import TOMCAT_K
 
 
@@ -26,10 +26,12 @@ class SpringLoom(DbMixin, RuntimeServer):
 
     def __init__(self, lp_id: int, streams, warmup: float, cores: int | None = 4, db_pool: int | None = 50,
                  db_timeout: float | None = 30000.0, K: int | None = TOMCAT_K, p_pin: float = 0.0,
-                 jdk: int = 21, name: str = "loom"):
+                 jdk: int = 21, cpu_scale: float = 1.0, io_scale: float = 1.0, name: str = "loom"):
         super().__init__(lp_id, name, streams, warmup, K=K)
         if not 0.0 <= p_pin <= 1.0:
             raise ValueError("p_pin phải trong [0, 1]")
+        check_scales(cpu_scale, io_scale)
+        self.cpu_scale, self.io_scale = cpu_scale, io_scale
         self.cpu = self.resource("cpu", cores)     # carrier thread = số core
         self.db = self.resource("db", db_pool)
         self.db_timeout, self.p_pin, self.jdk = db_timeout, p_pin, jdk
@@ -46,10 +48,10 @@ class SpringLoom(DbMixin, RuntimeServer):
             if req["t0"] >= self.warmup:
                 self.pinned += 1
             return await self._handle_pinned(req)
-        await self.hold(self.cpu, req["cpu_pre"])     # mount lên carrier, chạy, unmount
-        if not await self.io_step(req):               # chờ I/O: virtual thread park, carrier rảnh
+        await self.hold(self.cpu, req["cpu_pre"] * self.cpu_scale)     # mount lên carrier, chạy, unmount
+        if not await self.io_step(req, req["io"] * self.io_scale):     # chờ I/O: virtual thread park, carrier rảnh
             return "error"
-        await self.hold(self.cpu, req["cpu_post"])
+        await self.hold(self.cpu, req["cpu_post"] * self.cpu_scale)
         return "ok"
 
     async def _handle_pinned(self, req: dict) -> str:
@@ -58,11 +60,11 @@ class SpringLoom(DbMixin, RuntimeServer):
             await self.cpu.acquire()
         try:
             if req["cpu_pre"] > 0:
-                await self.sleep(req["cpu_pre"])
-            if not await self.io_step(req):
+                await self.sleep(req["cpu_pre"] * self.cpu_scale)
+            if not await self.io_step(req, req["io"] * self.io_scale):
                 return "error"
             if req["cpu_post"] > 0:
-                await self.sleep(req["cpu_post"])
+                await self.sleep(req["cpu_post"] * self.cpu_scale)
             return "ok"
         finally:
             if self.cpu is not None:

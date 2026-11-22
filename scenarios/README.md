@@ -13,7 +13,7 @@
 - Hoàn tất của lời gọi con là một Future; timeout tính bằng **thời gian mô phỏng**.
 - Khởi chạy bằng `--launcher run | runner | custom` (`asyncio.run`, `asyncio.Runner`, `asyncio.new_event_loop`); cùng seed cho kết quả giống hệt (test).
 - Kết quả mỗi lần chạy: goodput `X`, độ trễ mean/p95/p99, tỉ lệ timeout / từ chối / lỗi, số request còn dở, mức bận và độ dài hàng chờ từng trạm (định nghĩa trong `analysis/metrics.md`).
-- **Lệnh:** `python manage.py runtime --runtime all --lam 0.9 --reps 3`; thí nghiệm: `python manage.py matrix experiments/configs/runtime_compare.json`.
+- **Lệnh:** `python manage.py runtime --runtime all --lam 0.9 --reps 3` (mặc định đọc workload và tham số runtime từ `experiments/configs/runtime_compare.json`, nên chạy tay cùng cấu hình với thí nghiệm; ghi đè bằng cờ, ví dụ `--io-mean 200`; `--config none` để dùng mặc định của `registry.py`); thí nghiệm: `python manage.py matrix experiments/configs/runtime_compare.json`.
 
 ### 1. `channel.py`: Sender → Receiver, blocking vs non-blocking
 

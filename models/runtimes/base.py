@@ -109,6 +109,12 @@ class RuntimeServer(NBProcess):
         return {}
 
 
+def check_scales(cpu_scale: float, io_scale: float) -> None:
+    """cpu_scale, io_scale: hệ số tốc độ thực thi của hệ thống thật (chỉ điền từ số đo, mặc định 1.0)."""
+    if cpu_scale <= 0 or io_scale <= 0:
+        raise ValueError("cpu_scale, io_scale phải > 0")
+
+
 class DbMixin:
     """Lời gọi DB qua pool kết nối (Hikari): chờ kết nối (timeout theo thời gian mô phỏng), giữ io ms rồi trả.
 
@@ -130,15 +136,17 @@ class DbMixin:
             self.db.release()
         return True
 
-    async def io_step(self, req: dict) -> bool:
+    async def io_step(self, req: dict, io: float | None = None) -> bool:
         """Bước I/O của một request; False nếu lỗi (hết giờ chờ kết nối DB).
 
+        io: thời gian I/O (ms) đã nhân io_scale; None = dùng req["io"].
         "db": qua pool kết nối; "http" và "fs": chỉ chờ io ms (không cần kết nối DB).
         Thread hay carrier có bị giữ trong lúc chờ hay không là do nơi gọi quyết định.
         """
-        if req["io"] <= 0:
+        io = req["io"] if io is None else io
+        if io <= 0:
             return True
         if req["io_kind"] == "db":
-            return await self.db_call(req["io"])
-        await self.sleep(req["io"])
+            return await self.db_call(io)
+        await self.sleep(io)
         return True

@@ -28,11 +28,16 @@ Ví dụ:
     python manage.py runtime --runtime node --lam 0.5
     python manage.py runtime --runtime main --lam 0.9 --reps 3   (5 hệ thống chính)
     python manage.py runtime --runtime all --lam 0.9 --reps 3    (thêm 3 mốc so sánh)
+    Mặc định lấy workload và tham số runtime từ experiments/configs/runtime_compare.json (--config),
+    nên chạy tay cho cùng cấu hình với thí nghiệm; cờ gõ trên dòng lệnh được ưu tiên.
+    --config none: bỏ file cấu hình, dùng mặc định trong registry.py.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
+import json
+import os
 import sys
 
 from common.rng import Streams
@@ -231,6 +236,13 @@ def run(runtime: str = "node", lam: float = 0.5, cpu_mean: float = 1.0, io_mean:
     return res
 
 
+DEFAULT_CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "experiments", "configs", "runtime_compare.json")
+# khoá trong "fixed" của file cấu hình -> tên tham số dòng lệnh (dest của argparse)
+CONFIG_KEYS = ("cpu_mean", "post_frac", "io_mean", "p_fs", "p_db", "timeout", "calls", "mech", "launcher",
+               "horizon", "warmup")
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(description="Client open-loop + mô hình DES của asyncio, Node.js, Bun, Python bỏ GIL, Spring Loom")
     p.add_argument("--runtime", default="all", help=f"một trong {list(RUNTIMES)}; main (= {COMPARED}); all (= main + {BASELINES})")
@@ -248,7 +260,19 @@ def main(argv=None) -> None:
     p.add_argument("--warmup", type=float, default=500.0)
     p.add_argument("--reps", type=int, default=3)
     p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--config", default=DEFAULT_CONFIG,
+                   help="file cấu hình thí nghiệm lấy workload + runtime_params ('none' để bỏ)")
     a = p.parse_args(argv)
+    runtime_params = None
+    if a.config and a.config.lower() != "none":
+        with open(a.config, encoding="utf-8") as f:
+            fixed = json.load(f).get("fixed", {})
+        runtime_params = fixed.get("runtime_params")
+        # giá trị trong file thành mặc định mới; cờ gõ trên dòng lệnh vẫn ghi đè
+        p.set_defaults(**{k: fixed[k] for k in CONFIG_KEYS if k in fixed})
+        a = p.parse_args(argv)
+        print(f"cấu hình: {os.path.relpath(a.config)} (io_mean={a.io_mean}, p_fs={a.p_fs}, p_db={a.p_db}, "
+              f"horizon={a.horizon}, warmup={a.warmup})")
     if a.mech == "taskgroup" and not hasattr(asyncio, "TaskGroup"):
         sys.exit(f"taskgroup cần Python >= 3.11 (đang chạy {sys.version.split()[0]})")
     names = {"main": COMPARED, "all": COMPARED + BASELINES}.get(a.runtime, [a.runtime])
@@ -256,7 +280,8 @@ def main(argv=None) -> None:
     print(f"{'runtime':<14}" + "".join(f"{c:>16}" for c in cols))
     for name in names:
         runs = [run(name, a.lam, a.cpu_mean, a.io_mean, a.p_fs, a.p_db, a.post_frac, a.timeout, a.calls,
-                    a.mech, a.horizon, a.warmup, a.seed + i, a.launcher) for i in range(a.reps)]
+                    a.mech, a.horizon, a.warmup, a.seed + i, a.launcher, runtime_params=runtime_params)
+                for i in range(a.reps)]
         cells = []
         for c in cols:
             m, h = mean_ci([r.get(c, float("nan")) for r in runs])

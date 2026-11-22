@@ -27,7 +27,7 @@ Người phụ trách theo bảng vai trò của kế hoạch: TV1 bộ mô ph�
 | Event-driven với callback (diễn đàn 12/11) | mô hình: `EventLoopRuntime` | TV3 | mô hình hàng đợi có; cơ chế callback thuần ở client **chưa làm** |
 | Event loop pub/sub với socket `send()`/`recv()` (diễn đàn 12/11) | – | TV3 | **chưa làm** |
 | `StreamReader` / `StreamWriter` (diễn đàn 12/11) | – | TV3 | **chưa làm** |
-| Tính đúng và nhất quán là trách nhiệm tầng ứng dụng (diễn đàn 12/11) | `common/bk.py`, `sim/nbloop.py`, `sim/BUGS.md` | TV1 | có; xem phản hồi về B1 |
+| Tính đúng và nhất quán là trách nhiệm tầng ứng dụng (diễn đàn 12/11) | `common/bk.py`, `sim/nbloop.py`, `sim/BUGS.md` | TV1 | có; thầy cho phép sửa lỗi bộ mô phỏng (B1, xem `sim/BUGS.md`) |
 | Event queue theo timestamp và độ ưu tiên (5.1) | `sim/nbloop.py` | TV1 | theo timestamp có; **độ ưu tiên chưa có** (`Event` của thầy không có trường priority, lỗi B11) |
 | Async task scheduler, completion notification (5.1) | `sim/nbloop.py` | TV1 | có |
 | Synchronization và causality (5.1) | `sim/nbloop.py` (`CausalityError`), `station.py` | TV1 | có kiểm tra cơ bản |
@@ -35,7 +35,7 @@ Người phụ trách theo bảng vai trò của kế hoạch: TV1 bộ mô ph�
 | Tách thời gian mô phỏng khỏi thời gian thật (5.1) | timeout bằng event `__TIMER__`, kể cả timeout chờ tài nguyên | TV1 | có test |
 | Verification vs validation (5.1) | `tests/` (`python manage.py test`) | TV1 | có: 40 test |
 | Chạy GIL và không GIL (thông báo của thầy) | `experiments/gil_compare.py` | TV2 | có script cho asyncio; chưa chạy lại với mô hình runtime |
-| Bài so sánh bên ngoài: đọc, đăng link, không làm report (thông báo của thầy, kế hoạch) | `docs/02-doc-bai-so-sanh.md` | TV4 | có ghi chú đầu; chưa đăng link |
+| Bài so sánh bên ngoài: đọc, đăng link, không làm report (thông báo của thầy, kế hoạch) | `docs/02-doc-bai-so-sanh.md` | TV4 | có ghi chú đầu; đã đăng link lên diễn đàn |
 | Nộp Phase 1 (PDF đặc tả); bài develop (PDF báo cáo + mã nguồn `.zip`); chấm chéo Phase 3 (6, 7) | `report/README.md` | TV4 | khung |
 | Phần A: chạy và đo hệ thống thật (asyncio, Node.js, Bun, Python 3.13t, Spring Loom) cùng một dịch vụ mẫu | `bench/README.md` | TV2, TV3 (chạy), TV4 (quy trình đo) | **chưa làm**; mới có quy trình |
 | Đối chiếu mô phỏng với số đo thật (validation phần B bằng phần A) | `analysis/` | TV4 | **chưa làm** |

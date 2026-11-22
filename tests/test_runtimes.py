@@ -187,6 +187,14 @@ class TestSpring(unittest.TestCase):
         self.assertGreater(r["db_timeouts"], 0)
         self.assertLessEqual(r["u_db"], 1.0 + 1e-9)
 
+    def test_spring_cpu_scale_is_parameter(self):
+        lam, c = 2.0, 2  # cpu_scale = 0.5, không I/O => Tomcat thread pool là M/M/2 với mu = 2
+        ref = mmck(lam, 2.0, c, None)
+        s = avg("spring", "latency_mean u_threads", lam=lam, cpu_mean=1.0, **NOIO, threads=c, cores=None,
+                db_pool=None, K=None, cpu_scale=0.5)
+        close(self, s["latency_mean"], ref["W"], "spring cpu_scale W")
+        close(self, s["u_threads"], ref["U"], "spring cpu_scale U")
+
 class TestVirtualThread(unittest.TestCase):
     def test_loom_no_io_is_mmc_on_carriers(self):
         lam, cores = 1.4, 2
@@ -217,6 +225,31 @@ class TestVirtualThread(unittest.TestCase):
         r0 = run("loom", p_pin=0.0, jdk=21, **kw)
         self.assertEqual(r24["pinned"], 0)
         same(self, r24, r0, "JDK 24 (JEP 491) phải như không pin")
+
+    def test_loom_cpu_scale_is_parameter(self):
+        lam, cores = 2.0, 2  # cpu_scale = 0.5, không I/O => M/M/2 trên carrier với mu = 2
+        ref = mmck(lam, 2.0, cores, None)
+        s = avg("loom", "latency_mean u_cpu", lam=lam, cpu_mean=1.0, **NOIO, cores=cores, db_pool=None, K=None,
+                cpu_scale=0.5)
+        close(self, s["latency_mean"], ref["W"], "loom cpu_scale W")
+        close(self, s["u_cpu"], ref["U"], "loom cpu_scale U")
+
+    def test_loom_io_scale_is_parameter(self):
+        # cpu = 0, I/O mạng không giữ carrier => W = io_scale * E[io]
+        kw = dict(lam=1.5, cpu_mean=0.0, io_mean=1.0, p_fs=0.0, p_db=0.0, cores=2, db_pool=None, K=None)
+        s = avg("loom", "latency_mean", reps=3, horizon=3000.0, io_scale=2.0, **kw)
+        close(self, s["latency_mean"], 2.0, "loom io_scale W")
+
+    def test_java_scales_default_is_unchanged(self):
+        # io_scale, cpu_scale = 1.0 phải cho kết quả GIỐNG HỆT khi không truyền (mặc định)
+        kw = dict(lam=1.0, cpu_mean=0.5, io_mean=2.0, p_db=0.5, horizon=1500.0, warmup=100.0, seed=9, cores=2)
+        for rt in ("loom", "spring"):
+            same(self, run(rt, cpu_scale=1.0, io_scale=1.0, **kw), run(rt, **kw), f"{rt} scale = 1")
+
+    def test_java_scales_must_be_positive(self):
+        for rt in ("loom", "spring"):
+            with self.assertRaises(ValueError):
+                run(rt, lam=0.5, horizon=100, warmup=10, cpu_scale=0.0)
 
 
 class TestMessageQueue(unittest.TestCase):

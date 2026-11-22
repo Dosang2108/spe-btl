@@ -36,7 +36,7 @@ Yêu cầu lấy từ đề `hk261_BKsyspeEvsim.pdf` (mục 2, 4, 5.1, 6) và th
      hk261_spe_BKsyspeEvsim (1)\hk261_spe_BKsyspeEvsim\bkitevsim\...
      spe-btl\                     <- repo này
    ```
-   Nếu để chỗ khác, đặt biến môi trường `BKITEVSIM_PATH` trỏ tới thư mục chứa folder `bkitevsim`. **Không chép mã nguồn bkitevsim vào repo** (giấy phép chỉ cho dùng để học CO3007) và **không sửa code gốc của thầy**.
+   Cách đặt một cấp `hk261_spe_BKsyspeEvsim\bkitevsim\...` cạnh `spe-btl\` cũng được tự nhận. Nếu để chỗ khác, đặt biến môi trường `BKITEVSIM_PATH` trỏ tới thư mục chứa folder `bkitevsim`. **Không chép mã nguồn bkitevsim vào repo** (giấy phép chỉ cho dùng để học CO3007) và **không sửa thẳng code gốc của thầy**; nếu cần vá thì đặt trong `sim/patches/` (thầy đã cho phép sửa lỗi bộ mô phỏng, xem `sim/BUGS.md`).
 3. Kiểm tra:
    ```
    cd D:\Subject\dghn\spe-btl
@@ -53,7 +53,7 @@ Yêu cầu lấy từ đề `hk261_BKsyspeEvsim.pdf` (mục 2, 4, 5.1, 6) và th
 | `python manage.py samples` | Chạy 3 demo gốc của thầy. **Cả nhóm chạy và đọc trace trước** |
 | `python manage.py test` | **Toàn bộ test** (verification + validation) bằng một lệnh |
 | `python manage.py verify` | Test lớp non-blocking, lỗi bkitevsim, mô hình runtime (bỏ validation 6 hàng đợi và mạng) |
-| `python manage.py runtime --runtime main --lam 0.9` | Client open-loop + mô hình 5 hệ thống chính: asyncio, node, bun, py_nogil, loom (`--runtime all` thêm 3 mốc: node_cluster, py_gil, spring) |
+| `python manage.py runtime --runtime main --lam 0.9` | Client open-loop + mô hình 5 hệ thống chính: asyncio, node, bun, py_nogil, loom (`--runtime all` thêm 3 mốc: node_cluster, py_gil, spring). Workload và tham số runtime mặc định lấy từ `experiments/configs/runtime_compare.json`; cờ dòng lệnh ghi đè; `--config none` dùng mặc định của `registry.py` |
 | `python manage.py queue --model mmck --lam 3 --mu 1 --c 4 --K 8` | 6 mô hình hàng đợi so với giải tích (kiểm chứng công cụ DES) |
 | `python manage.py network` | Mạng Jackson so với giải tích |
 | `python manage.py channel --lam 0.4 --K 3` | Blocking vs non-blocking |
@@ -101,7 +101,7 @@ Mỗi folder có `README.md` gồm: những gì đã có, checklist việc cần
 
 ## Trạng thái hiện tại
 
-- Mô hình DES đã chia theo ba cách tiếp cận của thầy: `event_loop.py` (asyncio, Node.js, cluster), `kernel_thread.py` (Bun nhiều Worker, Python bỏ GIL / có GIL, Spring tắt virtual thread), `virtual_thread.py` (Spring Loom). `tests/test_runtimes.py` đạt 29/29 trên Python 3.13.3 có GIL (Windows) ngày 22/11. **Toàn bộ `python manage.py test` chưa chạy lại** sau khi đổi; chưa chạy trên bản free-threaded.
+- Mô hình DES đã chia theo ba cách tiếp cận của thầy: `event_loop.py` (asyncio, Node.js, cluster), `kernel_thread.py` (Bun nhiều Worker, Python bỏ GIL / có GIL, Spring tắt virtual thread), `virtual_thread.py` (Spring Loom). Toàn bộ `python manage.py test` đạt 54/54 trên Python 3.12.3 có GIL (Linux) ngày 22/11 (khoảng 90 giây); chưa chạy trên bản free-threaded.
 - Đã có: 6 mô hình một hàng đợi (kiểm chứng công cụ DES), mạng Jackson, lớp non-blocking, mô hình 5 hệ thống chính và 3 mốc so sánh, client open-loop chạy được bằng `asyncio.run`, `asyncio.Runner` và custom event loop với kết quả giống hệt nhau, cấu hình `experiments/configs/runtime_compare.json`.
 - **Chưa chạy lại `runtime_compare.json` với cấu hình hiện tại.** Hai lần chạy trước trong `results/raw/` đã bị loại, lý do ở `results/EXCLUDED.md`.
 - Còn thiếu: toàn bộ phần A (`bench/`, mới có quy trình), tài liệu 10 bước cho Phase 1, sơ đồ hàng đợi dạng hình, hiệu chỉnh `cpu_scale` / `io_scale` từ số đo thật, phân tích và báo cáo PDF. Chi tiết trong từng `README.md`.
