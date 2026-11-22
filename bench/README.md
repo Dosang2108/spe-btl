@@ -23,7 +23,7 @@ Client chọn `x`, `y` theo cùng phân phối với workload DES (`cpu ~ Exp(cp
 | Python asyncio | event loop | `asyncio.start_server` (StreamReader / StreamWriter), I/O bằng `asyncio.sleep` | `asyncio` |
 | Node.js | event loop | module `http`, I/O bằng `setTimeout` | `node` (và `node_cluster` với module `cluster`) |
 | Bun | multi kernel thread | `Bun.serve` chạy trong N Worker (mỗi Worker một kernel thread có event loop riêng) | `bun` (`threads` = N) |
-| Python 3.13t | multi kernel thread | server dùng `ThreadPoolExecutor` 8 thread, I/O bằng `time.sleep` (chặn thread, nhả GIL); chạy bản có GIL để làm mốc | `py_nogil`, `py_gil` |
+| Python 3.13t | multi kernel thread | `http.server.ThreadingHTTPServer` (mỗi request một thread), I/O bằng `time.sleep` (chặn thread, nhả GIL); chạy bản có GIL để làm mốc; thêm biến thể `ThreadPoolExecutor` 8 thread nếu còn thời gian | `py_nogil`, `py_gil` (`threads=None`; biến thể pool: `threads=8`) |
 | Spring Loom | multi virtual thread | Spring Boot, `spring.threads.virtual.enabled=true`, I/O bằng `Thread.sleep` | `loom` (tắt virtual thread: `spring`) |
 
 ## Quy trình đo

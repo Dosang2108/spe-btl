@@ -3,13 +3,16 @@
 Đơn vị thời gian: ms. Nguồn của từng giả định ghi trong models/runtimes/README.md (mục "Giả định").
 Điểm chung: nhiều kernel thread do hệ điều hành lập lịch, cùng chia `cores` core (trạm FIFO c = cores).
 
-1. KernelThreadRuntime, mode="blocking"  (Python threading / ThreadPoolExecutor: py_nogil, py_gil)
-       REQ -> [thread pool: c = threads] -- mỗi request giữ 1 thread tới khi trả lời
+1. KernelThreadRuntime, mode="blocking"  (Python threading: py_nogil, py_gil)
+       threads=None: mỗi request một thread mới (http.server.ThreadingHTTPServer, mặc định)
+       threads=N   : thread pool N thread (ThreadPoolExecutor), request chờ thread rảnh
+       REQ -> [threads: c = threads] -- mỗi request giữ 1 thread tới khi trả lời
               trong lúc giữ thread:  CPU -> I/O (thread bị chặn) -> CPU
               CPU: gil=False (bản free-threaded) => trạm `cores` server
                    gil=True  (bản thường)        => trạm 1 server: chỉ một thread chạy bytecode
               I/O: thread chờ io ms, KHÔNG giữ GIL và không dùng core; "db" qua io_pool nếu có
    Ca suy biến: cores=None, gil=False, io=0  =>  M/M/c với c = threads.
+                threads=None, gil=False, io=0 =>  M/M/c với c = cores.
                 gil=True, io=0               =>  M/M/1 (GIL là trạm 1 server, mọi thread xếp hàng ở đó).
                 cpu=0, I/O mạng              =>  M/M/c với c = threads, thời gian phục vụ = io.
 
@@ -50,13 +53,15 @@ MODES = ("blocking", "loop")
 class KernelThreadRuntime(RuntimeServer):
     kind = "kernel_thread"
 
-    def __init__(self, lp_id: int, streams, warmup: float, threads: int = 8, cores: int | None = 4,
+    def __init__(self, lp_id: int, streams, warmup: float, threads: int | None = None, cores: int | None = 4,
                  mode: str = "blocking", gil: bool = False, pool_size: int = 4, io_pool: int | None = None,
                  dispatch: str = "rr", cpu_scale: float = 1.0, io_scale: float = 1.0, K: int | None = None,
                  name: str = "kthreads"):
         super().__init__(lp_id, name, streams, warmup, K=K)
-        if threads < 1:
-            raise ValueError("threads phải >= 1")
+        if threads is not None and threads < 1:
+            raise ValueError("threads phải >= 1 hoặc None (mỗi request một thread)")
+        if mode == "loop" and threads is None:
+            raise ValueError("mode='loop' cần số thread (số Worker) cụ thể")
         if mode not in MODES:
             raise ValueError(f"mode phải là một trong {MODES}")
         if gil and mode == "loop":
@@ -71,7 +76,7 @@ class KernelThreadRuntime(RuntimeServer):
         self.cpu = self.resource("cpu", 1 if gil else cores)
         self.io = self.resource("io", io_pool)
         if mode == "blocking":
-            self.threads = self.resource("threads", threads)
+            self.threads = self.resource("threads", threads)   # None: không giới hạn
         else:
             self.loops = [self.resource("loop", 1) for _ in range(threads)]
             self.pool = self.resource("pool", pool_size)
@@ -90,7 +95,8 @@ class KernelThreadRuntime(RuntimeServer):
         return await self._handle_loop(req)
 
     async def _handle_blocking(self, req: dict) -> str:
-        await self.threads.acquire()
+        if self.threads is not None:
+            await self.threads.acquire()
         try:
             await self.hold(self.cpu, req["cpu_pre"] * self.cpu_scale)
             io = req["io"] * self.io_scale
@@ -99,7 +105,8 @@ class KernelThreadRuntime(RuntimeServer):
             await self.hold(self.cpu, req["cpu_post"] * self.cpu_scale)
             return "ok"
         finally:
-            self.threads.release()
+            if self.threads is not None:
+                self.threads.release()
 
     async def _run_on_loop(self, w: int, dt: float) -> None:
         """Chạy callback dt ms trên event loop của thread w; thread đó cần thêm một core để chạy."""

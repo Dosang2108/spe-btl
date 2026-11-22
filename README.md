@@ -101,6 +101,7 @@ Mỗi folder có `README.md` gồm: những gì đã có, checklist việc cần
 
 ## Trạng thái hiện tại
 
-- `python manage.py test`: 40/40 test đạt trên Python 3.13.3 có GIL (Windows), chạy khoảng 195 giây. Chưa chạy lại trên bản free-threaded sau khi thêm mô hình runtime.
-- Đã có: 6 mô hình một hàng đợi, mạng Jackson, lớp non-blocking, 5 mô hình runtime và mô hình data based, client open-loop chạy được bằng `asyncio.run`, `asyncio.Runner` và custom event loop với kết quả giống hệt nhau, cấu hình `experiments/configs/runtime_compare.json` cùng log thô đầu tiên trong `results/raw/`.
-- Còn thiếu: tài liệu 10 bước cho Phase 1, sơ đồ hàng đợi dạng hình, quét pinning và tham số Bun, phân tích và báo cáo PDF. Chi tiết trong từng `README.md`.
+- Mô hình DES đã chia theo ba cách tiếp cận của thầy: `event_loop.py` (asyncio, Node.js, cluster), `kernel_thread.py` (Bun nhiều Worker, Python bỏ GIL / có GIL, Spring tắt virtual thread), `virtual_thread.py` (Spring Loom). `tests/test_runtimes.py` đạt 29/29 trên Python 3.13.3 có GIL (Windows) ngày 22/11. **Toàn bộ `python manage.py test` chưa chạy lại** sau khi đổi; chưa chạy trên bản free-threaded.
+- Đã có: 6 mô hình một hàng đợi (kiểm chứng công cụ DES), mạng Jackson, lớp non-blocking, mô hình 5 hệ thống chính và 3 mốc so sánh, client open-loop chạy được bằng `asyncio.run`, `asyncio.Runner` và custom event loop với kết quả giống hệt nhau, cấu hình `experiments/configs/runtime_compare.json`.
+- **Chưa chạy lại `runtime_compare.json` với cấu hình hiện tại.** Hai lần chạy trước trong `results/raw/` đã bị loại, lý do ở `results/EXCLUDED.md`.
+- Còn thiếu: toàn bộ phần A (`bench/`, mới có quy trình), tài liệu 10 bước cho Phase 1, sơ đồ hàng đợi dạng hình, hiệu chỉnh `cpu_scale` / `io_scale` từ số đo thật, phân tích và báo cáo PDF. Chi tiết trong từng `README.md`.

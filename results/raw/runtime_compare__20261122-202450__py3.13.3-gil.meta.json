@@ -1,0 +1,105 @@
+{
+  "csv": "runtime_compare__20261122-202450__py3.13.3-gil.csv",
+  "git_commit": "414695d3210f72af6e7f9a42528d198f5857c647",
+  "git_dirty": true,
+  "config": {
+    "name": "runtime_compare",
+    "description": "TV2+TV3 - So sánh mô hình DES của 5 hệ thống chính theo 3 cách tiếp cận bất đồng bộ: event loop (asyncio = Python asyncio, node = Node.js 1 process), multi kernel thread (bun = Bun 4 Worker, py_nogil = Python 3.13t bỏ GIL, thread pool 8), multi virtual thread (loom = Spring + Loom); kèm 3 mốc so sánh, mỗi mốc khác một hệ thống chính ở đúng một điểm: node_cluster (Node.js cluster 4 process, so với bun), py_gil (Python có GIL, so với py_nogil), spring (Spring tắt virtual thread, so với loom). CÙNG workload và CÙNG bộ seed (CRN), chỉ khác mô hình server. Đơn vị thời gian ms, lam tính bằng request/ms. Workload: CPU Exp(1 ms), 20% CPU chạy sau I/O; I/O Exp(50 ms), 5% là file I/O, phần I/O mạng còn lại có 20% là truy vấn DB (qua pool Hikari ở Spring/Loom), còn lại là gọi HTTP. Client timeout 1000 ms theo thời gian mô phỏng. Máy giả định 4 core. Mọi cpu_scale, io_scale để 1.0: khác biệt tốc độ thực thi giữa các hệ thống chỉ được điền từ số đo hệ thống thật (phần A, bench/), không đoán; vì vậy kết quả này chỉ so sánh CẤU TRÚC hàng đợi của các cách tiếp cận. Đây là cấu hình khởi đầu do TV2/TV3 đề xuất; TV4 chốt mức factor và số lần lặp trước khi chạy thí nghiệm chính.",
+    "scenario": "runtime",
+    "fixed": {
+      "cpu_mean": 1.0,
+      "post_frac": 0.2,
+      "io_mean": 50.0,
+      "p_fs": 0.05,
+      "p_db": 0.2,
+      "timeout": 1000.0,
+      "calls": 1,
+      "mech": "gather",
+      "launcher": "run",
+      "horizon": 5000,
+      "warmup": 500,
+      "runtime_params": {
+        "asyncio": {
+          "workers": 1,
+          "pool_size": 8
+        },
+        "node": {
+          "workers": 1,
+          "pool_size": 4
+        },
+        "node_cluster": {
+          "workers": 4,
+          "cores": 4,
+          "pool_size": 4,
+          "dispatch": "rr"
+        },
+        "bun": {
+          "mode": "loop",
+          "threads": 4,
+          "cores": 4,
+          "pool_size": 4,
+          "dispatch": "rr",
+          "cpu_scale": 1.0,
+          "io_scale": 1.0
+        },
+        "py_nogil": {
+          "mode": "blocking",
+          "threads": 8,
+          "cores": 4,
+          "gil": false
+        },
+        "py_gil": {
+          "mode": "blocking",
+          "threads": 8,
+          "cores": 4,
+          "gil": true
+        },
+        "spring": {
+          "threads": 200,
+          "cores": 4,
+          "db_pool": 50,
+          "db_timeout": 30000.0
+        },
+        "loom": {
+          "cores": 4,
+          "db_pool": 50,
+          "db_timeout": 30000.0,
+          "p_pin": 0.0,
+          "jdk": 21
+        }
+      }
+    },
+    "factors": {
+      "runtime": [
+        "asyncio",
+        "node",
+        "bun",
+        "py_nogil",
+        "loom",
+        "node_cluster",
+        "py_gil",
+        "spring"
+      ],
+      "lam": [
+        0.5,
+        0.9,
+        2.0,
+        3.5
+      ]
+    },
+    "replications": 5,
+    "seed0": 1
+  },
+  "runtime": {
+    "python": "3.13.3",
+    "implementation": "CPython",
+    "free_threaded_build": false,
+    "gil_enabled": true,
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "machine": {
+    "arch": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16
+  }
+}

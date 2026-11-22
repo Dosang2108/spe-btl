@@ -4,11 +4,11 @@ Năm hệ thống chính (COMPARED):
     asyncio       Python asyncio, 1 event loop                        (event loop)
     node          Node.js 1 process                                   (event loop)
     bun           Bun, 4 Worker = 4 kernel thread, mỗi thread 1 event loop  (multi kernel thread)
-    py_nogil      Python 3.13t bỏ GIL, thread pool 8 thread           (multi kernel thread)
+    py_nogil      Python 3.13t bỏ GIL, mỗi request một thread         (multi kernel thread)
     loom          Spring + virtual thread (Loom)                      (multi virtual thread)
 Ba mốc so sánh (BASELINES), mỗi cái chỉ khác một hệ thống chính ở đúng một điểm:
     node_cluster  Node.js cluster 4 process        (so với bun: process thay cho thread)
-    py_gil        Python có GIL, thread pool 8     (so với py_nogil: bật GIL)
+    py_gil        Python có GIL, mỗi request một thread (so với py_nogil: bật GIL)
     spring        Spring tắt virtual thread        (so với loom: kernel thread thay cho virtual thread)
 Thêm:
     mq            hàng đợi tin nhắn M/M/c/K (ca kiểm chứng, không thuộc nhóm nào)
@@ -32,9 +32,9 @@ RUNTIMES: dict[str, tuple[type, dict, str]] = {
     "node_cluster": (EventLoopRuntime, dict(name="node_cluster", workers=4, cores=4), EVENT_LOOP),
     "bun": (KernelThreadRuntime, dict(name="bun", mode="loop", threads=4, cores=4, pool_size=4),
             KERNEL_THREAD),
-    "py_nogil": (KernelThreadRuntime, dict(name="py_nogil", mode="blocking", threads=8, cores=4, gil=False),
+    "py_nogil": (KernelThreadRuntime, dict(name="py_nogil", mode="blocking", threads=None, cores=4, gil=False),
                  KERNEL_THREAD),
-    "py_gil": (KernelThreadRuntime, dict(name="py_gil", mode="blocking", threads=8, cores=4, gil=True),
+    "py_gil": (KernelThreadRuntime, dict(name="py_gil", mode="blocking", threads=None, cores=4, gil=True),
                KERNEL_THREAD),
     "spring": (SpringPlatformThreads, dict(name="spring"), KERNEL_THREAD),
     "loom": (SpringLoom, dict(name="loom"), VIRTUAL_THREAD),

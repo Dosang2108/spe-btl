@@ -12,7 +12,7 @@ Mỗi mô hình là một LP non-blocking (`sim.nbloop.NBProcess`) chạy trên 
 | Cách tiếp cận | File | Hệ thống chính | Mốc so sánh |
 |---|---|---|---|
 | Event loop | `event_loop.py` | `asyncio` (Python asyncio), `node` (Node.js 1 process) | `node_cluster` (Node.js cluster: nhiều process, mỗi process một event loop) |
-| Multi kernel thread | `kernel_thread.py` | `bun` (Bun, nhiều Worker, mỗi Worker là một kernel thread có event loop riêng), `py_nogil` (Python 3.13t bỏ GIL, thread pool) | `py_gil` (Python có GIL), `spring` (Spring tắt virtual thread, mỗi request một kernel thread Tomcat) |
+| Multi kernel thread | `kernel_thread.py` | `bun` (Bun, nhiều Worker, mỗi Worker là một kernel thread có event loop riêng), `py_nogil` (Python 3.13t bỏ GIL, mỗi request một thread) | `py_gil` (Python có GIL), `spring` (Spring tắt virtual thread, mỗi request một kernel thread Tomcat) |
 | Multi virtual thread | `virtual_thread.py` | `loom` (Spring + Loom, có biến thể pinning) | `spring` |
 | Ngoài ba nhóm | `message_queue.py` | `mq` (hàng đợi tin nhắn M/M/c/K, ca kiểm chứng buffer) | – |
 | Lớp chung | `base.py`, `registry.py` | nhận REQ, kiểm tra sức chứa K, pool DB, thống kê; bảng tên runtime và nhóm | – |
@@ -50,8 +50,8 @@ bun  (mode="loop": `threads` Worker, mỗi Worker là một kernel thread có ev
         [event loop thread i] + [cores]  cpu_post -> trả lời
   số thread được vượt số core: thread chờ core
 
-py_nogil, py_gil  (mode="blocking": thread pool `threads` thread, mỗi request giữ 1 thread)
-  REQ --> [threads: c = threads] --giữ thread suốt request-->
+py_nogil, py_gil  (mode="blocking": mỗi request giữ 1 thread; threads=None là mỗi request một thread mới)
+  REQ --> [threads: c = threads, mặc định không giới hạn] --giữ thread suốt request-->
             CPU [py_nogil: c = cores | py_gil: GIL, 1 server] -> I/O (thread bị chặn, không giữ GIL) -> CPU
 
 spring  (Spring MVC + Tomcat, tắt virtual thread)
@@ -76,7 +76,7 @@ mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử
 | Tham số | Runtime | Đơn vị | Mặc định | Miền giá trị | Lý do / nguồn |
 |---|---|---|---|---|---|
 | `threads` | spring | thread | 200 | ≥ 1 | Tomcat `maxThreads` mặc định 200 [1] |
-| `threads` | py_nogil, py_gil | thread | 8 | ≥ 1 | `ThreadPoolExecutor` mặc định `min(32, số CPU + 4)` = 8 với máy 4 core [7] |
+| `threads` | py_nogil, py_gil | thread | None (mỗi request một thread) | ≥ 1 hoặc None | `http.server.ThreadingHTTPServer` tạo một thread cho mỗi request [10]; đặt N để mô phỏng `ThreadPoolExecutor` (mặc định `min(32, số CPU + 4)` = 8 [7]) và quét |
 | `threads` | bun | Worker (kernel thread) | 4 | ≥ 1 | một Worker cho mỗi core của máy giả định; mỗi Worker chạy trên một thread riêng [8]. Quét 1, 2, 4, 8 |
 | `K` | spring, loom | request | 8192 + 100 | ≥ threads hoặc None | Tomcat NIO `maxConnections` 8192 + `acceptCount` 100 [1] |
 | `cores` | spring, loom, node_cluster, bun, py_* | core | 4 | ≥ 1 hoặc None (vô hạn) | máy giả định 4 core; với loom là số carrier (mặc định của scheduler bằng số processor) [3] |
@@ -88,7 +88,7 @@ mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử
 | `jdk` | loom | phiên bản | 21 | 21, 24, ... | từ JDK 24 `synchronized` không còn ghim carrier [4] |
 | `pool_size` | node, node_cluster | thread | 4 | ≥ 1 | libuv thread pool mặc định 4, đổi bằng `UV_THREADPOOL_SIZE` [5] |
 | `pool_size` | asyncio | thread | 8 | ≥ 1 | default executor của asyncio là `ThreadPoolExecutor` mặc định [7] |
-| `pool_size` | bun | thread | 4 | ≥ 1 | chưa có nguồn cho kích thước pool I/O file của Bun; để bằng Node.js và ghi rõ là tham số |
+| `pool_size` | bun | thread | 4 (cấu hình so sánh: 16) | ≥ 1 | tổng số thread I/O file, chia chung cho mọi Worker. Chưa có nguồn cho kích thước thật; `runtime_compare.json` đặt 16 = 4 × 4 để bằng tổng của node_cluster, nên bun và node_cluster chỉ khác nhau ở process hay thread |
 | `io_pool` | node, asyncio, bun, py_* | kết nối | None | ≥ 1 hoặc None | I/O mạng mặc định là trạm trễ; đặt N để mô phỏng pool của driver DB |
 | `workers` | node_cluster | process | 4 | 1 .. cores | mỗi worker một core; cluster nhiều worker hơn core chưa được mô hình hoá |
 | `dispatch` | node_cluster, bun | – | `rr` | `rr`, `random` | primary của cluster chia round-robin trên mọi nền tảng trừ Windows [6]; với bun là cách ứng dụng chia việc cho Worker |
@@ -97,7 +97,7 @@ mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử
 
 ## Giả định (mỗi giả định có nguồn hoặc được đưa thành tham số)
 
-1. Kernel thread của Spring bị **giữ** trong suốt request, kể cả lúc chờ I/O (mô hình thread-per-request của Tomcat) [1]. Thread của `py_*` cũng vậy (thread pool chặn).
+1. Kernel thread của Spring bị **giữ** trong suốt request, kể cả lúc chờ I/O (mô hình thread-per-request của Tomcat) [1]. Thread của `py_*` cũng vậy (I/O chặn thread); mặc định mỗi request một thread như `ThreadingHTTPServer` [10].
 2. CPU của các thread được mô hình là trạm FIFO `cores` server. Hệ điều hành thật chia thời gian (processor sharing); với thời gian phục vụ mũ, M/M/1 FIFO và PS có cùng thời gian đáp ứng trung bình, còn với nhiều core đây là xấp xỉ. Cần ghi điều này vào báo cáo.
 3. Scheduler của virtual thread là ForkJoinPool chạy chế độ FIFO, số carrier mặc định bằng số processor; khi virtual thread chờ I/O mạng nó unmount và carrier rảnh [3].
 4. Pinning: virtual thread chạy trong khối `synchronized` mà bị chặn thì giữ carrier (JDK 21) [3]; JDK 24 bỏ việc này [4]. Tỉ lệ request bị pin là tham số `p_pin`.
@@ -120,7 +120,8 @@ mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử
 | bun | 2 thread, `cores=None`, `dispatch=random`, I/O = 0 | 2 hàng M/M/1 độc lập |
 | bun | `threads=1`, `cpu_scale = 0.5`, I/O = 0 | M/M/1 với µ = 2 |
 | py_nogil | `cores=None`, I/O = 0, 3 thread | M/M/3 |
-| py_gil | I/O = 0, 8 thread, 4 core | M/M/1 (GIL là nút cổ chai) |
+| py_nogil | mỗi request một thread, 2 core, I/O = 0 | M/M/2 trên core |
+| py_gil | I/O = 0, mỗi request một thread, 4 core | M/M/1 (GIL là nút cổ chai) |
 | py_gil | CPU = 0, I/O mạng, 2 thread | M/M/2 trên thread, GIL rảnh |
 | spring | `cores=None`, I/O = 0, K vô hạn | M/M/c với c = threads (W, U, Lq) |
 | spring | như trên, K hữu hạn | M/M/c/K (P_block, L) |
@@ -143,7 +144,7 @@ python manage.py matrix experiments/configs/runtime_compare.json
 ## Việc còn lại
 
 - [ ] TV2, TV3: vẽ sơ đồ hàng đợi trên thành hình cho báo cáo Phase 1.
-- [ ] TV2: quét `p_pin` và `jdk` (biến thể pinning); quét `threads` để thấy khi nào thread pool là nút cổ chai (spring, py_*).
+- [ ] TV2: quét `p_pin` và `jdk` (biến thể pinning); quét `threads` để thấy khi nào thread pool là nút cổ chai (spring 200, py_* với pool 8: với I/O 50 ms, 8 thread chỉ chịu được khoảng 0,16 request/ms).
 - [ ] TV3: quét `threads` của bun (1, 2, 4, 8) để thấy tác động khi số thread vượt số core.
 - [ ] TV2, TV3: điền `cpu_scale`, `io_scale`, `pool_size` từ số đo hệ thống thật (phần A, `bench/`); trước khi có số đo, giữ bằng 1.0 và ghi rõ trong báo cáo.
 - [ ] TV4: chốt mức factor và số lần lặp của `runtime_compare.json` trước khi chạy thí nghiệm chính.
@@ -159,3 +160,4 @@ python manage.py matrix experiments/configs/runtime_compare.json
 7. Python, `concurrent.futures.ThreadPoolExecutor` (`max_workers` mặc định `min(32, os.cpu_count() + 4)`): https://docs.python.org/3/library/concurrent.futures.html ; asyncio, `loop.run_in_executor`: https://docs.python.org/3/library/asyncio-eventloop.html
 8. Bun, Workers: https://bun.sh/docs/api/workers
 9. Python support for free threading: https://docs.python.org/3/howto/free-threading-python.html
+10. Python, `http.server.ThreadingHTTPServer` và `socketserver.ThreadingMixIn` (mỗi request một thread): https://docs.python.org/3/library/http.server.html ; https://docs.python.org/3/library/socketserver.html

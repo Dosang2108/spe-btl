@@ -134,8 +134,15 @@ class TestKernelThread(unittest.TestCase):
         close(self, s["latency_mean"], ref["W"], "py_nogil W")
         close(self, s["u_threads"], ref["U"], "py_nogil U")
 
+    def test_python_nogil_thread_per_request_is_mmc_on_cores(self):
+        lam, cores = 1.4, 2  # mỗi request một thread, không I/O => CPU là M/M/2
+        ref = mmck(lam, 1.0, cores, None)
+        s = avg("py_nogil", "latency_mean u_cpu", lam=lam, cpu_mean=1.0, **NOIO, cores=cores)
+        close(self, s["latency_mean"], ref["W"], "py_nogil per-request W")
+        close(self, s["u_cpu"], ref["U"], "py_nogil per-request U")
+
     def test_python_gil_serialises_cpu_mm1(self):
-        lam = 0.7  # có GIL, không I/O => mọi thread xếp hàng ở GIL: M/M/1 dù có 8 thread và 4 core
+        lam = 0.7  # có GIL, không I/O => mọi thread xếp hàng ở GIL: M/M/1 dù có nhiều thread và 4 core
         ref = mmck(lam, 1.0, 1, None)
         s = avg("py_gil", "latency_mean u_cpu", lam=lam, cpu_mean=1.0, **NOIO)
         close(self, s["latency_mean"], ref["W"], "py_gil W")
