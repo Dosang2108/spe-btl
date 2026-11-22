@@ -15,7 +15,7 @@ Lớp con định nghĩa `async def handle(self, req) -> str` (trả "ok" hoặc
 from __future__ import annotations
 
 from common.stats import TimeWeighted
-from sim.nbloop import NBProcess, SimResource
+from sim.nbloop import NBProcess, SimResource, SimTimeout
 
 
 class RuntimeServer(NBProcess):
@@ -107,3 +107,38 @@ class RuntimeServer(NBProcess):
 
     def extra_results(self, horizon: float) -> dict:
         return {}
+
+
+class DbMixin:
+    """Lời gọi DB qua pool kết nối (Hikari): chờ kết nối (timeout theo thời gian mô phỏng), giữ io ms rồi trả.
+
+    Lớp dùng mixin cần có self.db (SimResource hoặc None = không giới hạn), self.db_timeout, self.db_timeouts.
+    """
+
+    async def db_call(self, io: float) -> bool:
+        if self.db is None:
+            await self.sleep(io)
+            return True
+        try:
+            await self.db.acquire(timeout=self.db_timeout)
+        except SimTimeout:
+            self.db_timeouts += 1
+            return False
+        try:
+            await self.sleep(io)
+        finally:
+            self.db.release()
+        return True
+
+    async def io_step(self, req: dict) -> bool:
+        """Bước I/O của một request; False nếu lỗi (hết giờ chờ kết nối DB).
+
+        "db": qua pool kết nối; "http" và "fs": chỉ chờ io ms (không cần kết nối DB).
+        Thread hay carrier có bị giữ trong lúc chờ hay không là do nơi gọi quyết định.
+        """
+        if req["io"] <= 0:
+            return True
+        if req["io_kind"] == "db":
+            return await self.db_call(req["io"])
+        await self.sleep(req["io"])
+        return True

@@ -4,15 +4,21 @@ Repo chung của nhóm 4 người. Kế hoạch chi tiết: file "Kế hoạch p
 
 ## Đề bài
 
-BTL học kỳ 261 là đề **asynchronous** (thầy đã xác nhận trên diễn đàn): dùng asyncio trên bộ mô phỏng **bkitevsim** của thầy để mô phỏng mô hình hàng đợi của **Node.js, Bun và Java Spring Loom**, rồi đo đạc, đánh giá và báo cáo. Ba cách hiện thực bất đồng bộ theo thầy:
+Đề hk261: dùng event simulator (bộ mô phỏng **bkitevsim** của thầy) để mô phỏng **hệ thống có giao tiếp bất đồng bộ / hoạt động bất đồng bộ**, rồi đo đạc, đánh giá và báo cáo. Theo thầy có ba cách tiếp cận bất đồng bộ; nhóm chọn 5 hệ thống chính (Python được xét ở hai chế độ):
 
-| Cách hiện thực | Hệ thống | Mô hình trong repo |
-|---|---|---|
-| Thread based | Spring tắt virtual thread; Spring + Loom | `models/runtimes/thread_based.py` |
-| Function based | Node.js 1 process, Node.js cluster, Bun | `models/runtimes/function_based.py` |
-| Data based | event queue và buffer tin nhắn của bkitevsim | `sim/nbloop.py`, `models/runtimes/data_based.py` |
+| Cách tiếp cận | Hệ thống chính | Mốc so sánh | Mô hình DES trong repo |
+|---|---|---|---|
+| Event loop | Python asyncio, Node.js | Node.js cluster | `models/runtimes/event_loop.py` |
+| Multi kernel thread | Bun (nhiều Worker), Python 3.13t bỏ GIL | Python có GIL, Spring tắt virtual thread | `models/runtimes/kernel_thread.py` |
+| Multi virtual thread | Spring + Loom | Spring tắt virtual thread | `models/runtimes/virtual_thread.py` |
 
-Yêu cầu lấy từ đề `hk261_BKsyspeEvsim.pdf` (mục 2, 4, 5.1, 6) và thông báo của thầy; bảng truy vết ở `docs/00-yeu-cau-de.md`. Đo server thật chỉ là tuỳ chọn.
+Bài gồm **hai phần tách biệt**:
+- **Phần A, hệ thống thật:** chạy cùng một dịch vụ nhỏ trên asyncio, Node.js, Bun, Python 3.13t và Spring Loom, sinh tải và đo (`bench/`).
+- **Phần B, mô phỏng DES:** mô hình hàng đợi của các hệ thống đó chạy trên bkitevsim (`sim/`, `models/`, `scenarios/`). Trước khi mô hình các hệ thống, công cụ DES được kiểm chứng bằng 6 mô hình một hàng đợi của mục 2.1 và mạng Jackson so với công thức giải tích. Bộ mô phỏng viết bằng asyncio chỉ là cách hiện thực, không phải đối tượng được so sánh.
+
+Số đo phần A dùng để hiệu chỉnh tham số (`cpu_scale`, `io_scale`, ...) và để đối chiếu (validation) với kết quả phần B.
+
+Yêu cầu lấy từ đề `hk261_BKsyspeEvsim.pdf` (mục 2, 4, 5.1, 6) và thông báo của thầy; bảng truy vết ở `docs/00-yeu-cau-de.md`.
 
 **Bài nộp:**
 - Phase 1: `Spe-Ass-Spec-<GroupName>.pdf` (đặc tả, metric, factor và tham số) kèm mã nguồn.
@@ -47,8 +53,8 @@ Yêu cầu lấy từ đề `hk261_BKsyspeEvsim.pdf` (mục 2, 4, 5.1, 6) và th
 | `python manage.py samples` | Chạy 3 demo gốc của thầy. **Cả nhóm chạy và đọc trace trước** |
 | `python manage.py test` | **Toàn bộ test** (verification + validation) bằng một lệnh |
 | `python manage.py verify` | Test lớp non-blocking, lỗi bkitevsim, mô hình runtime (bỏ validation 6 hàng đợi và mạng) |
-| `python manage.py runtime --runtime all --lam 0.9` | Client open-loop + 5 mô hình runtime: spring, loom, node, node_cluster, bun |
-| `python manage.py queue --model mmck --lam 3 --mu 1 --c 4 --K 8` | 6 mô hình hàng đợi so với giải tích |
+| `python manage.py runtime --runtime main --lam 0.9` | Client open-loop + mô hình 5 hệ thống chính: asyncio, node, bun, py_nogil, loom (`--runtime all` thêm 3 mốc: node_cluster, py_gil, spring) |
+| `python manage.py queue --model mmck --lam 3 --mu 1 --c 4 --K 8` | 6 mô hình hàng đợi so với giải tích (kiểm chứng công cụ DES) |
 | `python manage.py network` | Mạng Jackson so với giải tích |
 | `python manage.py channel --lam 0.4 --K 3` | Blocking vs non-blocking |
 | `python manage.py fanout --n 3 --p-loss 0.05 --timeout 8` | So sánh `future` / `gather` / `as_completed` / `taskgroup` |
@@ -69,8 +75,10 @@ spe-btl/
   models/
     queues/          TV1: 6 mô hình một hàng đợi + công thức giải tích
     network/         TV2: mạng hàng đợi Jackson
-    runtimes/        TV2: Spring, Spring + Loom;  TV3: Node.js, cluster, Bun;  TV1: data based
+    runtimes/        mô hình DES: TV3 event loop (asyncio, Node.js) + Bun;  TV2 Loom, Spring, Python bỏ GIL / có GIL;
+                     TV1 hàng đợi tin nhắn
   scenarios/         TV3: client open-loop (loadgen.py), kênh blocking/non-blocking, fan-out
+  bench/             phần A: dịch vụ mẫu và cách đo hệ thống thật (TV2, TV3 chạy; TV4 chốt quy trình đo)
   experiments/       TV4 thiết kế, TV2/TV3 chạy: cấu hình thí nghiệm, bộ seed, GIL / không GIL
   results/raw/       log thô do script tạo, KHÔNG sửa tay
   analysis/          TV4: định nghĩa metric, tổng hợp KTC 95%, hình
@@ -83,7 +91,7 @@ Mỗi folder có `README.md` gồm: những gì đã có, checklist việc cần
 - `docs/00-yeu-cau-de.md`: bảng yêu cầu đề → code → người phụ trách → trạng thái.
 - `docs/01-quy-trinh-nhom.md`: nhánh, review, quy tắc dùng AI.
 - `sim/BUGS.md`: các lỗi của bkitevsim gốc mà ai cũng phải biết trước khi code.
-- `models/runtimes/README.md`: sơ đồ hàng đợi, tham số và nguồn của 5 cấu hình runtime.
+- `models/runtimes/README.md`: sơ đồ hàng đợi, tham số và nguồn của 5 hệ thống chính và 3 mốc so sánh.
 
 ## Ba điều không được làm
 

@@ -1,11 +1,13 @@
-"""Data based: request được lưu thành DỮ LIỆU (tin nhắn) trong một hàng đợi riêng, consumer lấy ra xử lý (TV1).
+"""Hàng đợi tin nhắn: request được lưu thành tin nhắn trong một buffer riêng, consumer lấy ra xử lý (TV1).
+
+Không thuộc ba nhóm hệ thống được so sánh; dùng làm ca kiểm chứng M/M/c/K cho buffer của sim/nbloop.py.
 
     REQ -> on_message: buffer đầy (n >= K) thì trả "reject", ngược lại cất tin vào hộp thư "MSG"
            (NBProcess._mailbox: giữ đúng thứ tự đến, mỗi tin giao cho đúng MỘT consumer)
         -> `consumers` coroutine, mỗi cái lặp: recv("MSG") -> xử lý (cpu + io) -> trả response
 
-Tin nhắn chỉ mô tả hành động (token, nhu cầu tài nguyên), không mang giá trị tính toán, đúng ý "data based"
-của thầy. Đây là cùng cơ chế buffer + event queue mà sim/nbloop.py dựng trên LadderQueue của bkitevsim.
+Tin nhắn chỉ mô tả hành động (token, nhu cầu tài nguyên), không mang giá trị tính toán. Đây
+là cùng cơ chế buffer + event queue mà sim/nbloop.py dựng trên LadderQueue của bkitevsim.
 
 Mô hình: M/M/c/K với c = consumers, K = sức chứa (tính cả tin đang xử lý), khi thời gian xử lý là mũ
 (ví dụ io=0). Ca suy biến: consumers=1, K hữu hạn => M/M/1/K.
@@ -19,7 +21,7 @@ from sim.nbloop import Event
 
 
 class MessageQueueRuntime(RuntimeServer):
-    kind = "data_based"
+    kind = "message_queue"
 
     def __init__(self, lp_id: int, streams, warmup: float, consumers: int = 1, K: int | None = None,
                  name: str = "mq"):

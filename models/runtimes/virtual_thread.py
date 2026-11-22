@@ -1,0 +1,72 @@
+"""Multi virtual thread: Spring + Loom (spring.threads.virtual.enabled=true) (TV2).
+
+Đơn vị thời gian: ms. Nguồn của từng giả định ghi trong models/runtimes/README.md (mục "Giả định").
+
+    REQ -> mỗi request một virtual thread (không giới hạn số lượng, chỉ giới hạn K của Tomcat)
+           CPU chạy trên carrier (kernel thread, c = cores, FIFO); chờ I/O KHÔNG giữ carrier
+           (virtual thread unmount khỏi carrier)
+           Hikari db_pool vẫn giới hạn số request đang dùng DB (I/O "db"); "http" chỉ chờ
+    Pinning (tham số): với xác suất p_pin, I/O nằm trong khối synchronized nên virtual thread GIỮ
+           carrier suốt từ lúc bắt đầu tới lúc xong (kể cả lúc chờ kết nối Hikari). Chỉ áp dụng khi
+           jdk < 24 (JEP 491 bỏ pinning do synchronized từ JDK 24).
+    I/O "fs": theo JEP 444, JDK bù bằng cách tạm tăng số carrier, nên mô hình coi như không giữ carrier.
+
+Ca suy biến: io=0, p_pin=0  =>  M/M/c với c = cores. p_pin=1, jdk=21 => carrier là M/M/c, phục vụ cpu+io.
+Mốc so sánh cùng ứng dụng nhưng tắt virtual thread (mỗi request một kernel thread của Tomcat) là
+SpringPlatformThreads trong kernel_thread.py.
+"""
+from __future__ import annotations
+
+from models.runtimes.base import DbMixin, RuntimeServer
+from models.runtimes.kernel_thread import TOMCAT_K
+
+
+class SpringLoom(DbMixin, RuntimeServer):
+    kind = "virtual_thread"
+
+    def __init__(self, lp_id: int, streams, warmup: float, cores: int | None = 4, db_pool: int | None = 50,
+                 db_timeout: float | None = 30000.0, K: int | None = TOMCAT_K, p_pin: float = 0.0,
+                 jdk: int = 21, name: str = "loom"):
+        super().__init__(lp_id, name, streams, warmup, K=K)
+        if not 0.0 <= p_pin <= 1.0:
+            raise ValueError("p_pin phải trong [0, 1]")
+        self.cpu = self.resource("cpu", cores)     # carrier thread = số core
+        self.db = self.resource("db", db_pool)
+        self.db_timeout, self.p_pin, self.jdk = db_timeout, p_pin, jdk
+        self.db_timeouts = 0
+        self.pinned = 0
+
+    def _is_pinned(self) -> bool:
+        if self.jdk >= 24 or self.p_pin <= 0.0:
+            return False
+        return self.rs.uniform(f"pin:{self.name}") < self.p_pin
+
+    async def handle(self, req: dict) -> str:
+        if self._is_pinned():
+            if req["t0"] >= self.warmup:
+                self.pinned += 1
+            return await self._handle_pinned(req)
+        await self.hold(self.cpu, req["cpu_pre"])     # mount lên carrier, chạy, unmount
+        if not await self.io_step(req):               # chờ I/O: virtual thread park, carrier rảnh
+            return "error"
+        await self.hold(self.cpu, req["cpu_post"])
+        return "ok"
+
+    async def _handle_pinned(self, req: dict) -> str:
+        """Virtual thread bị ghim: giữ một carrier từ đầu tới cuối, kể cả lúc chờ I/O."""
+        if self.cpu is not None:
+            await self.cpu.acquire()
+        try:
+            if req["cpu_pre"] > 0:
+                await self.sleep(req["cpu_pre"])
+            if not await self.io_step(req):
+                return "error"
+            if req["cpu_post"] > 0:
+                await self.sleep(req["cpu_post"])
+            return "ok"
+        finally:
+            if self.cpu is not None:
+                self.cpu.release()
+
+    def extra_results(self, horizon: float) -> dict:
+        return {"db_timeouts": self.db_timeouts, "pinned": self.pinned}

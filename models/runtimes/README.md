@@ -1,20 +1,23 @@
-# models/runtimes – Mô hình hàng đợi của Node.js, Bun, Spring và Spring Loom
+# models/runtimes – Mô hình DES của các hệ thống bất đồng bộ
 
-**Người phụ trách:** TV2 (thread based: Spring, Loom), TV3 (function based: Node.js, cluster, Bun), TV1 (data based).
+**Người phụ trách:** TV2 (Spring Loom, Spring tắt virtual thread, Python bỏ GIL / có GIL), TV3 (Python asyncio, Node.js, cluster, Bun), TV1 (hàng đợi tin nhắn, ca kiểm chứng).
 **Review chéo (theo bảng vai trò của kế hoạch):** TV1 duyệt phần của TV2, TV2 duyệt phần của TV3, TV4 duyệt phần của TV1.
 
-Đề hk261 là đề asynchronous: nhóm dùng asyncio trên bkitevsim để mô phỏng mô hình hàng đợi của Node.js, Bun và Java Spring Loom, rồi đo đạc, đánh giá và báo cáo. Folder này chứa các mô hình đó. Mỗi mô hình là một LP non-blocking (`sim.nbloop.NBProcess`) chạy trên `NBEventLoop`; event queue của loop dùng `bk.safe_bucket_width(horizon)` để né lỗi B1. Client sinh tải nằm ở `scenarios/loadgen.py`.
+Đề hk261: dùng event simulator (bkitevsim) để mô phỏng các hệ thống có giao tiếp bất đồng bộ / hoạt động bất đồng bộ. Theo thầy, có ba cách tiếp cận: event loop, multi kernel thread, multi virtual thread. Folder này chứa **mô hình DES** của các hệ thống đó; nó không phải hệ thống thật. Hệ thống thật được chạy và đo riêng (phần A của kế hoạch, folder `bench/`), số đo dùng để hiệu chỉnh tham số và đối chiếu với mô phỏng. Bộ mô phỏng được viết bằng asyncio chỉ là cách hiện thực, giống trình biên dịch Go viết bằng Go; nó không làm mô hình nào trở thành "asyncio".
 
-Đơn vị thời gian là **mili giây**; λ tính bằng request/ms.
+Mỗi mô hình là một LP non-blocking (`sim.nbloop.NBProcess`) chạy trên `NBEventLoop`; event queue của loop dùng `bk.safe_bucket_width(horizon)` để né lỗi B1. Client sinh tải nằm ở `scenarios/loadgen.py`. Đơn vị thời gian là **mili giây**; λ tính bằng request/ms.
 
-## Ba cách hiện thực bất đồng bộ và file tương ứng
+## Ba cách tiếp cận và file tương ứng
 
-| Cách hiện thực | File | Runtime (tên trong registry) |
-|---|---|---|
-| Thread based | `thread_based.py` | `spring` (tắt virtual thread), `loom` (bật virtual thread, có biến thể pinning) |
-| Function based | `function_based.py` | `node` (1 process), `node_cluster` (N worker), `bun` |
-| Data based | `data_based.py` | `mq` (hàng đợi tin nhắn M/M/c/K) |
-| Lớp chung | `base.py`, `registry.py` | nhận REQ, kiểm tra sức chứa K, thống kê; bảng tên runtime |
+| Cách tiếp cận | File | Hệ thống chính | Mốc so sánh |
+|---|---|---|---|
+| Event loop | `event_loop.py` | `asyncio` (Python asyncio), `node` (Node.js 1 process) | `node_cluster` (Node.js cluster: nhiều process, mỗi process một event loop) |
+| Multi kernel thread | `kernel_thread.py` | `bun` (Bun, nhiều Worker, mỗi Worker là một kernel thread có event loop riêng), `py_nogil` (Python 3.13t bỏ GIL, thread pool) | `py_gil` (Python có GIL), `spring` (Spring tắt virtual thread, mỗi request một kernel thread Tomcat) |
+| Multi virtual thread | `virtual_thread.py` | `loom` (Spring + Loom, có biến thể pinning) | `spring` |
+| Ngoài ba nhóm | `message_queue.py` | `mq` (hàng đợi tin nhắn M/M/c/K, ca kiểm chứng buffer) | – |
+| Lớp chung | `base.py`, `registry.py` | nhận REQ, kiểm tra sức chứa K, pool DB, thống kê; bảng tên runtime và nhóm | – |
+
+Mỗi mốc so sánh khác hệ thống chính tương ứng ở đúng một điểm: `node_cluster` so với `bun` (process thay cho thread), `py_gil` so với `py_nogil` (bật GIL), `spring` so với `loom` (kernel thread thay cho virtual thread). Cột `group` trong CSV ghi nhóm của từng dòng.
 
 ## Workload chung
 
@@ -29,31 +32,43 @@ Client lấy mẫu nhu cầu tài nguyên của từng request (cùng seed thì 
 ## Sơ đồ hàng đợi từng runtime
 
 ```
+EVENT LOOP
+asyncio, node  (1 process, 1 event loop)
+  REQ --> [event loop: 1 server, FIFO] cpu_pre
+            -> I/O db, http: trạm trễ M/M/inf (io_pool=N nếu muốn giới hạn như pool của driver)
+            -> I/O fs: [thread pool phụ: c = pool_size]  node: libuv 4;  asyncio: default executor 8
+          --> [event loop: 1 server, FIFO] cpu_post -> trả lời
+
+node_cluster  (N process, mỗi process là một bản "node" ở trên; N <= cores)
+  REQ --dispatch rr | random--> process i
+
+MULTI KERNEL THREAD
+bun  (mode="loop": `threads` Worker, mỗi Worker là một kernel thread có event loop riêng)
+  REQ --dispatch rr | random--> thread i
+        [event loop thread i: 1 server] + [cores: c = cores, chung]  cpu_pre
+        -> I/O http, db: trạm trễ (db qua io_pool nếu có); fs: [thread pool chung: c = pool_size]
+        [event loop thread i] + [cores]  cpu_post -> trả lời
+  số thread được vượt số core: thread chờ core
+
+py_nogil, py_gil  (mode="blocking": thread pool `threads` thread, mỗi request giữ 1 thread)
+  REQ --> [threads: c = threads] --giữ thread suốt request-->
+            CPU [py_nogil: c = cores | py_gil: GIL, 1 server] -> I/O (thread bị chặn, không giữ GIL) -> CPU
+
 spring  (Spring MVC + Tomcat, tắt virtual thread)
   REQ --K--> [Tomcat threads: c = threads] --giữ thread suốt request-->
                CPU [cores, FIFO] -> I/O -> CPU [cores, FIFO] -> trả lời
                I/O db  : [Hikari: c = db_pool, chờ tối đa db_timeout -> lỗi], giữ kết nối io ms
                I/O http, fs: thread bị chặn io ms
 
+MULTI VIRTUAL THREAD
 loom  (Spring + virtual thread)
   REQ --K--> mỗi request một virtual thread (không giới hạn)
                CPU [carrier: c = cores, FIFO] -> I/O (KHÔNG giữ carrier) -> CPU [carrier]
                I/O db  : [Hikari: c = db_pool]; http, fs: trạm trễ
                pinning (xác suất p_pin, chỉ khi jdk < 24): giữ carrier từ đầu tới cuối, kể cả lúc chờ I/O
 
-node  (Node.js 1 process)
-  REQ --> [event loop: 1 server, FIFO] cpu_pre
-            -> I/O db, http: trạm trễ M/M/inf (io_pool=N nếu muốn giới hạn như pool của driver)
-            -> I/O fs: [libuv thread pool: c = pool_size = 4]
-          --> [event loop: 1 server, FIFO] cpu_post -> trả lời
-
-node_cluster  (N worker, mỗi worker là một bản "node" ở trên, có event loop và libuv pool riêng)
-  REQ --dispatch rr | random--> worker i
-
-bun   cùng sơ đồ với node; khác biệt chỉ qua tham số cpu_scale, io_scale, pool_size
-
-mq    (data based)
-  REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử lý cpu + io -> trả lời
+NGOÀI BA NHÓM
+mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử lý cpu + io -> trả lời
 ```
 
 ## Bảng tham số
@@ -61,28 +76,35 @@ mq    (data based)
 | Tham số | Runtime | Đơn vị | Mặc định | Miền giá trị | Lý do / nguồn |
 |---|---|---|---|---|---|
 | `threads` | spring | thread | 200 | ≥ 1 | Tomcat `maxThreads` mặc định 200 [1] |
+| `threads` | py_nogil, py_gil | thread | 8 | ≥ 1 | `ThreadPoolExecutor` mặc định `min(32, số CPU + 4)` = 8 với máy 4 core [7] |
+| `threads` | bun | Worker (kernel thread) | 4 | ≥ 1 | một Worker cho mỗi core của máy giả định; mỗi Worker chạy trên một thread riêng [8]. Quét 1, 2, 4, 8 |
 | `K` | spring, loom | request | 8192 + 100 | ≥ threads hoặc None | Tomcat NIO `maxConnections` 8192 + `acceptCount` 100 [1] |
-| `cores` | spring, loom, node_cluster | core | 4 | ≥ 1 hoặc None (vô hạn) | máy giả định 4 core; với loom là số carrier (mặc định của scheduler bằng số processor) [3] |
+| `cores` | spring, loom, node_cluster, bun, py_* | core | 4 | ≥ 1 hoặc None (vô hạn) | máy giả định 4 core; với loom là số carrier (mặc định của scheduler bằng số processor) [3] |
+| `gil` | py_nogil, py_gil | – | False / True | True, False | bản 3.13t tắt GIL [9]; có GIL thì chỉ một thread chạy bytecode tại một thời điểm |
+| `mode` | bun, py_* | – | loop / blocking | `loop`, `blocking` | `loop`: mỗi kernel thread có event loop riêng; `blocking`: mỗi request giữ một thread |
 | `db_pool` | spring, loom | kết nối | 50 | ≥ 1 hoặc None | HikariCP mặc định 10 [2]; nhóm lấy 50 theo `src/main/resources/application.yml` của repo so sánh (`maximum-pool-size: 50`) |
 | `db_timeout` | spring, loom | ms | 30000 | > 0 hoặc None | HikariCP `connectionTimeout` mặc định 30000 ms [2] |
 | `p_pin` | loom | xác suất | 0 | [0, 1] | không có số đo nên để là tham số và quét; pinning do `synchronized` [3] |
 | `jdk` | loom | phiên bản | 21 | 21, 24, ... | từ JDK 24 `synchronized` không còn ghim carrier [4] |
-| `pool_size` | node, node_cluster, bun | thread | 4 | ≥ 1 | libuv thread pool mặc định 4, đổi bằng `UV_THREADPOOL_SIZE` [5] |
-| `io_pool` | node, node_cluster, bun | kết nối | None | ≥ 1 hoặc None | theo kế hoạch, I/O mạng của Node.js là trạm trễ; đặt N để mô phỏng pool của driver DB |
+| `pool_size` | node, node_cluster | thread | 4 | ≥ 1 | libuv thread pool mặc định 4, đổi bằng `UV_THREADPOOL_SIZE` [5] |
+| `pool_size` | asyncio | thread | 8 | ≥ 1 | default executor của asyncio là `ThreadPoolExecutor` mặc định [7] |
+| `pool_size` | bun | thread | 4 | ≥ 1 | chưa có nguồn cho kích thước pool I/O file của Bun; để bằng Node.js và ghi rõ là tham số |
+| `io_pool` | node, asyncio, bun, py_* | kết nối | None | ≥ 1 hoặc None | I/O mạng mặc định là trạm trễ; đặt N để mô phỏng pool của driver DB |
 | `workers` | node_cluster | process | 4 | 1 .. cores | mỗi worker một core; cluster nhiều worker hơn core chưa được mô hình hoá |
-| `dispatch` | node_cluster | – | `rr` | `rr`, `random` | primary chia round-robin trên mọi nền tảng trừ Windows [6] |
-| `cpu_scale`, `io_scale` | bun (và node) | hệ số | 1.0 | > 0 | khác biệt của Bun so với Node.js; chỉ điền khi có số đo, không đoán |
+| `dispatch` | node_cluster, bun | – | `rr` | `rr`, `random` | primary của cluster chia round-robin trên mọi nền tảng trừ Windows [6]; với bun là cách ứng dụng chia việc cho Worker |
+| `cpu_scale`, `io_scale` | event loop, bun, py_* | hệ số | 1.0 | > 0 | khác biệt tốc độ thực thi giữa các hệ thống; chỉ điền từ số đo của phần A (hệ thống thật), không đoán |
 | `consumers` | mq | consumer | 1 | 1 .. K | số tiến trình lấy tin ra xử lý |
 
 ## Giả định (mỗi giả định có nguồn hoặc được đưa thành tham số)
 
-1. Platform thread của Spring bị **giữ** trong suốt request, kể cả lúc chờ I/O (mô hình thread-per-request của Tomcat) [1].
+1. Kernel thread của Spring bị **giữ** trong suốt request, kể cả lúc chờ I/O (mô hình thread-per-request của Tomcat) [1]. Thread của `py_*` cũng vậy (thread pool chặn).
 2. CPU của các thread được mô hình là trạm FIFO `cores` server. Hệ điều hành thật chia thời gian (processor sharing); với thời gian phục vụ mũ, M/M/1 FIFO và PS có cùng thời gian đáp ứng trung bình, còn với nhiều core đây là xấp xỉ. Cần ghi điều này vào báo cáo.
 3. Scheduler của virtual thread là ForkJoinPool chạy chế độ FIFO, số carrier mặc định bằng số processor; khi virtual thread chờ I/O mạng nó unmount và carrier rảnh [3].
 4. Pinning: virtual thread chạy trong khối `synchronized` mà bị chặn thì giữ carrier (JDK 21) [3]; JDK 24 bỏ việc này [4]. Tỉ lệ request bị pin là tham số `p_pin`.
 5. File I/O của virtual thread: JDK bù bằng cách tạm tăng số carrier, nên mô hình coi như không giữ carrier [3].
-6. Node.js chạy callback JavaScript trên một event loop (1 server); fs, `dns.lookup`, crypto và zlib chạy trên libuv thread pool; I/O mạng không dùng thread pool [5].
-7. Bun: nhóm không tự đoán cơ chế bên trong; Bun dùng cùng sơ đồ với Node.js, mọi khác biệt là tham số (`cpu_scale`, `io_scale`, `pool_size`). Với tham số mặc định, Bun cho kết quả giống hệt Node.js (có test).
+6. Node.js và Python asyncio chạy code ứng dụng trên một event loop (1 server); Node.js đẩy fs, `dns.lookup`, crypto, zlib sang libuv thread pool [5], asyncio đẩy việc chặn sang default executor qua `run_in_executor` / `to_thread` [7]; I/O mạng không dùng thread pool.
+7. Bun được xếp vào multi kernel thread theo cách phân loại của thầy: ứng dụng chạy `threads` Worker, mỗi Worker là một kernel thread có event loop riêng [8], các thread chia chung `cores` core và một thread pool I/O file. Với `threads=1` mô hình trùng Node.js 1 process (có test). Mọi khác biệt về tốc độ của Bun so với Node.js là tham số `cpu_scale`, `io_scale`.
+8. GIL được mô hình là trạm 1 server FIFO cho phần CPU; thread đang chờ I/O nhả GIL. CPython thật chuyển GIL theo chu kỳ (`sys.getswitchinterval()`, mặc định 5 ms), gần với processor sharing hơn FIFO; như giả định 2, thời gian đáp ứng trung bình không đổi khi phục vụ mũ.
 
 ## Ca suy biến dùng để validation (`tests/test_runtimes.py`)
 
@@ -92,8 +114,14 @@ mq    (data based)
 | node | CPU = 0, mọi I/O là fs | M/M/4 trên libuv pool |
 | node | CPU = 0, I/O mạng | M/M/∞: W = E[io] |
 | node_cluster | 2 worker, `dispatch=random`, I/O = 0 | 2 hàng M/M/1 độc lập, mỗi hàng λ/2 |
-| bun | tham số mặc định | giống hệt node, cùng seed |
-| bun | `cpu_scale = 0.5`, I/O = 0 | M/M/1 với µ = 2 |
+| asyncio | CPU = 0, mọi I/O là fs | M/M/8 trên default executor |
+| bun | `threads = 1` | giống hệt node (metric phía client), cùng seed |
+| bun | 4 thread, 1 core, I/O = 0 | W và U như M/M/1 |
+| bun | 2 thread, `cores=None`, `dispatch=random`, I/O = 0 | 2 hàng M/M/1 độc lập |
+| bun | `threads=1`, `cpu_scale = 0.5`, I/O = 0 | M/M/1 với µ = 2 |
+| py_nogil | `cores=None`, I/O = 0, 3 thread | M/M/3 |
+| py_gil | I/O = 0, 8 thread, 4 core | M/M/1 (GIL là nút cổ chai) |
+| py_gil | CPU = 0, I/O mạng, 2 thread | M/M/2 trên thread, GIL rảnh |
 | spring | `cores=None`, I/O = 0, K vô hạn | M/M/c với c = threads (W, U, Lq) |
 | spring | như trên, K hữu hạn | M/M/c/K (P_block, L) |
 | spring | pool DB 1 kết nối, `db_timeout` nhỏ | có lỗi do hết giờ chờ kết nối |
@@ -106,7 +134,8 @@ mq    (data based)
 ## Lệnh
 
 ```
-python manage.py runtime --runtime all --lam 0.9 --reps 3
+python manage.py runtime --runtime main --lam 0.9 --reps 3     # 5 hệ thống chính
+python manage.py runtime --runtime all --lam 0.9 --reps 3      # thêm 3 mốc so sánh
 python manage.py runtime --runtime loom --lam 2 --launcher runner
 python manage.py matrix experiments/configs/runtime_compare.json
 ```
@@ -114,8 +143,9 @@ python manage.py matrix experiments/configs/runtime_compare.json
 ## Việc còn lại
 
 - [ ] TV2, TV3: vẽ sơ đồ hàng đợi trên thành hình cho báo cáo Phase 1.
-- [ ] TV2: quét `p_pin` và `jdk` (biến thể pinning); quét `threads` để thấy khi nào Tomcat thread pool là nút cổ chai.
-- [ ] TV3: điền `cpu_scale`, `io_scale`, `pool_size` của Bun chỉ khi có số đo (đo server thật là tuỳ chọn); nếu không, giữ bằng Node.js và ghi rõ trong báo cáo.
+- [ ] TV2: quét `p_pin` và `jdk` (biến thể pinning); quét `threads` để thấy khi nào thread pool là nút cổ chai (spring, py_*).
+- [ ] TV3: quét `threads` của bun (1, 2, 4, 8) để thấy tác động khi số thread vượt số core.
+- [ ] TV2, TV3: điền `cpu_scale`, `io_scale`, `pool_size` từ số đo hệ thống thật (phần A, `bench/`); trước khi có số đo, giữ bằng 1.0 và ghi rõ trong báo cáo.
 - [ ] TV4: chốt mức factor và số lần lặp của `runtime_compare.json` trước khi chạy thí nghiệm chính.
 
 ## Nguồn
@@ -126,3 +156,6 @@ python manage.py matrix experiments/configs/runtime_compare.json
 4. JEP 491: Synchronize Virtual Threads without Pinning: https://openjdk.org/jeps/491
 5. libuv, Thread pool work scheduling: https://docs.libuv.org/en/v1.x/threadpool.html ; Node.js, Don't Block the Event Loop: https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop
 6. Node.js, Cluster (How it works): https://nodejs.org/api/cluster.html
+7. Python, `concurrent.futures.ThreadPoolExecutor` (`max_workers` mặc định `min(32, os.cpu_count() + 4)`): https://docs.python.org/3/library/concurrent.futures.html ; asyncio, `loop.run_in_executor`: https://docs.python.org/3/library/asyncio-eventloop.html
+8. Bun, Workers: https://bun.sh/docs/api/workers
+9. Python support for free threading: https://docs.python.org/3/howto/free-threading-python.html

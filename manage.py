@@ -8,7 +8,7 @@
     python manage.py network ...           TV2: validation mạng Jackson
     python manage.py channel ...           TV3: blocking vs non-blocking
     python manage.py fanout  ...           TV3: so sánh future / gather / as_completed / taskgroup
-    python manage.py runtime ...           TV2/TV3: client open-loop + mô hình Spring, Loom, Node.js, cluster, Bun
+    python manage.py runtime ...           TV2/TV3: client open-loop + mô hình asyncio, Node.js, Bun, Python bỏ GIL, Loom
     python manage.py matrix  <config.json> TV3/TV4: chạy ma trận thí nghiệm, ghi results/raw/
     python manage.py gil <config.json> --pythons <py1> <py2>   so sánh GIL / no-GIL
     python manage.py summarize <csv...> --by <cột>             TV4: bảng trung bình ± KTC 95%

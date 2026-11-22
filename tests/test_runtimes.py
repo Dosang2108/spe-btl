@@ -2,7 +2,7 @@
 
 Validation: mỗi mô hình ở một ca suy biến phải khớp công thức giải tích (models/queues/analytic.py).
 Verification: cùng seed cho kết quả giống hệt (giữa các cách khởi chạy, giữa các cơ chế khi calls=1,
-giữa Bun mặc định và Node.js); bảo toàn số request (đến = xong + còn dở); timeout và huỷ đúng logic.
+giữa Bun 1 thread và Node.js); bảo toàn số request (đến = xong + còn dở); timeout và huỷ đúng logic.
 Đơn vị thời gian: ms. Horizon ngắn để test chạy nhanh; sai số cho phép 8%.
 """
 import asyncio
@@ -11,6 +11,7 @@ import unittest
 
 from common.stats import mean_ci
 from models.queues.analytic import mmck
+from models.runtimes.registry import BASELINES, COMPARED
 from scenarios.loadgen import MECHS, run
 
 TOL = 0.08
@@ -47,7 +48,7 @@ def same(test, a: dict, b: dict, what: str):
             test.assertEqual(x, y, f"{what}: {k}")
 
 
-class TestFunctionBased(unittest.TestCase):
+class TestEventLoop(unittest.TestCase):
     def test_node_no_io_is_mm1(self):
         lam = 0.7
         ref = mmck(lam, 1.0, 1, None)
@@ -82,19 +83,79 @@ class TestFunctionBased(unittest.TestCase):
         with self.assertRaises(ValueError):
             run("node_cluster", lam=0.5, horizon=100, warmup=10, workers=8, cores=4)
 
-    def test_bun_default_identical_to_node(self):
+    def test_asyncio_default_executor_is_mm8(self):
+        lam = 5.0  # cpu = 0, mọi I/O là fs => default executor của asyncio (8 thread) là M/M/8
+        ref = mmck(lam, 1.0, 8, None)
+        s = avg("asyncio", "latency_mean u_pool", lam=lam, cpu_mean=0.0, io_mean=1.0, p_fs=1.0,
+                post_frac=0.0, horizon=3000.0)
+        close(self, s["latency_mean"], ref["W"], "asyncio executor W")
+        close(self, s["u_pool"], ref["U"], "asyncio executor U")
+
+
+class TestKernelThread(unittest.TestCase):
+    CLIENT = "X latency_mean latency_p99 ok timeouts rejects errors arrivals"
+
+    def test_bun_one_thread_matches_node(self):
         kw = dict(lam=0.8, cpu_mean=1.0, io_mean=10.0, p_fs=0.2, post_frac=0.3, timeout=200.0,
-                  horizon=2000.0, warmup=200.0, seed=5)
-        same(self, run("node", **kw), run("bun", **kw), "bun mặc định phải trùng node")
+                  horizon=2000.0, warmup=200.0, seed=5, pool_size=4)
+        node, bun = run("node", **kw), run("bun", threads=1, **kw)
+        for k in self.CLIENT.split():
+            self.assertEqual(node[k], bun[k], f"bun 1 thread phải trùng node: {k}")
+
+    def test_bun_threads_share_one_core_is_mm1(self):
+        lam = 0.7  # 4 thread, 1 core, không I/O: một core phục vụ, W như M/M/1
+        ref = mmck(lam, 1.0, 1, None)
+        s = avg("bun", "latency_mean u_cpu", lam=lam, cpu_mean=1.0, **NOIO, threads=4, cores=1)
+        close(self, s["latency_mean"], ref["W"], "bun 1 core W")
+        close(self, s["u_cpu"], ref["U"], "bun 1 core U")
+
+    def test_bun_random_dispatch_unlimited_cores_is_n_mm1(self):
+        lam, n = 1.2, 2
+        ref = mmck(lam / n, 1.0, 1, None)
+        s = avg("bun", "latency_mean u_loop", lam=lam, cpu_mean=1.0, **NOIO, threads=n, cores=None,
+                dispatch="random")
+        close(self, s["latency_mean"], ref["W"], "bun 2 thread W")
+        close(self, s["u_loop"], ref["U"], "bun 2 thread U")
+
+    def test_bun_allows_more_threads_than_cores(self):
+        r = run("bun", lam=0.5, horizon=300.0, warmup=30.0, threads=8, cores=4)
+        self.assertGreater(r["ok"], 0)
 
     def test_bun_cpu_scale_is_parameter(self):
-        lam = 0.7  # cpu_scale = 0.5 => event loop là M/M/1 với mu = 2
+        lam = 0.7  # 1 thread, cpu_scale = 0.5 => event loop là M/M/1 với mu = 2
         ref = mmck(lam, 2.0, 1, None)
-        s = avg("bun", "latency_mean", lam=lam, cpu_mean=1.0, **NOIO, cpu_scale=0.5)
+        s = avg("bun", "latency_mean", lam=lam, cpu_mean=1.0, **NOIO, threads=1, cpu_scale=0.5)
         close(self, s["latency_mean"], ref["W"], "bun cpu_scale W")
 
+    def test_python_nogil_threads_is_mmc(self):
+        lam, c = 2.0, 3  # cores = None, không I/O => thread pool là M/M/3
+        ref = mmck(lam, 1.0, c, None)
+        s = avg("py_nogil", "latency_mean u_threads", lam=lam, cpu_mean=1.0, **NOIO, threads=c, cores=None)
+        close(self, s["latency_mean"], ref["W"], "py_nogil W")
+        close(self, s["u_threads"], ref["U"], "py_nogil U")
 
-class TestThreadBased(unittest.TestCase):
+    def test_python_gil_serialises_cpu_mm1(self):
+        lam = 0.7  # có GIL, không I/O => mọi thread xếp hàng ở GIL: M/M/1 dù có 8 thread và 4 core
+        ref = mmck(lam, 1.0, 1, None)
+        s = avg("py_gil", "latency_mean u_cpu", lam=lam, cpu_mean=1.0, **NOIO)
+        close(self, s["latency_mean"], ref["W"], "py_gil W")
+        close(self, s["u_cpu"], ref["U"], "py_gil U")
+
+    def test_python_blocking_io_holds_thread_not_gil(self):
+        lam, c = 1.5, 2  # cpu = 0, I/O mạng: thread bị giữ trong lúc chờ => M/M/2 trên thread, GIL rảnh
+        ref = mmck(lam, 1.0, c, None)
+        s = avg("py_gil", "latency_mean u_threads u_cpu", lam=lam, cpu_mean=0.0, io_mean=1.0, p_fs=0.0,
+                p_db=0.0, threads=c)
+        close(self, s["latency_mean"], ref["W"], "py_gil blocking I/O W")
+        close(self, s["u_threads"], ref["U"], "py_gil blocking I/O U")
+        self.assertEqual(s["u_cpu"], 0.0)
+
+    def test_gil_with_loop_mode_is_rejected(self):
+        with self.assertRaises(ValueError):
+            run("bun", lam=0.5, horizon=100, warmup=10, gil=True)
+
+
+class TestSpring(unittest.TestCase):
     def test_spring_low_load_is_mmc(self):
         lam, c = 2.0, 3  # cores=None, không I/O => Tomcat thread pool là M/M/3
         ref = mmck(lam, 1.0, c, None)
@@ -119,6 +180,7 @@ class TestThreadBased(unittest.TestCase):
         self.assertGreater(r["db_timeouts"], 0)
         self.assertLessEqual(r["u_db"], 1.0 + 1e-9)
 
+class TestVirtualThread(unittest.TestCase):
     def test_loom_no_io_is_mmc_on_carriers(self):
         lam, cores = 1.4, 2
         ref = mmck(lam, 1.0, cores, None)
@@ -150,7 +212,7 @@ class TestThreadBased(unittest.TestCase):
         same(self, r24, r0, "JDK 24 (JEP 491) phải như không pin")
 
 
-class TestDataBased(unittest.TestCase):
+class TestMessageQueue(unittest.TestCase):
     def test_message_queue_is_mm1k(self):
         lam, K = 0.9, 3
         ref = mmck(lam, 1.0, 1, K)
@@ -166,7 +228,7 @@ class TestClientAndLaunchers(unittest.TestCase):
 
     @unittest.skipUnless(hasattr(asyncio, "Runner"), "asyncio.Runner cần Python >= 3.11")
     def test_launchers_give_identical_results(self):
-        for rt in ("spring", "loom", "node", "node_cluster", "bun"):
+        for rt in COMPARED + BASELINES:
             with self.subTest(runtime=rt):
                 base = run(rt, launcher="run", **self.KW)
                 same(self, base, run(rt, launcher="runner", **self.KW), f"{rt}: asyncio.Runner")

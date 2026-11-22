@@ -79,7 +79,7 @@ Thầy liệt kê các luồng xử lý khi một thao tác giao tiếp bị t�
         - metric **mô phỏng** của các cơ chế: thời gian mô phỏng, không phụ thuộc GIL;
         - hiệu năng **chạy thật** dưới GIL và không GIL: thời gian thật.
 - [ ] Bước 4, 5, 7: bảng tham số workload của `loadgen.py` (λ, `cpu_mean`, `io_mean`, `p_fs`, `p_db`, `post_frac`, timeout, số worker cluster, kích thước pool libuv) với đơn vị, miền giá trị, lý do chọn. Bản đầu của tham số runtime nằm trong `models/runtimes/README.md`.
-- [ ] (Tuỳ chọn) Đo nhỏ trên server Node.js, Bun, Spring thật để có thời gian phục vụ tham khảo; chỉ làm khi phần bắt buộc đã xong.
+- [ ] Phần A (`bench/README.md`): đo dịch vụ mẫu trên Python asyncio, Node.js, Bun để có thời gian phục vụ thật, rồi điền `cpu_scale`, `io_scale`.
 
 ## Định nghĩa hoàn thành
 

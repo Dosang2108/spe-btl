@@ -10,7 +10,7 @@ Kết quả được ghi vào `results/raw/<name>__<thời gian>__<python>.csv` 
 
 | File | Mục đích | Factor |
 |---|---|---|
-| `runtime_compare.json` | **So sánh 5 cấu hình runtime** (spring, loom, node, node_cluster, bun) trên cùng workload và cùng bộ seed | runtime × λ |
+| `runtime_compare.json` | **So sánh mô hình DES của 5 hệ thống chính** (asyncio, node, bun, py_nogil, loom) và 3 mốc (node_cluster, py_gil, spring) trên cùng workload và cùng bộ seed | runtime × λ |
 | `queue_validation.json` | Lưu bằng chứng validation 6 mô hình | model |
 | `channel_mode_x_load.json` | Blocking vs non-blocking theo tải | mode × λ |
 | `fanout_mechanisms.json` | So sánh cơ chế asyncio có lỗi giao tiếp | mech × p_loss |

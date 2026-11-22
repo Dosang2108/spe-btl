@@ -6,10 +6,10 @@ Theo mục "Kiểm soát chất lượng và review chéo" của kế hoạch nh
 
 - Mỗi người làm trên nhánh riêng: `tv1/...`, `tv2/...`, `tv3/...`, `tv4/...`.
 - Mọi thay đổi vào `main` đều qua pull request và có một người khác duyệt, theo cặp ở bảng vai trò:
-    - TV1 duyệt cho TV2 (thread based);
-    - TV2 duyệt cho TV3 (function based, client);
+    - TV1 duyệt cho TV2 (Spring Loom, Spring, Python bỏ GIL / có GIL);
+    - TV2 duyệt cho TV3 (Python asyncio, Node.js, Bun, client);
     - TV3 duyệt cho TV4 (metric, thí nghiệm, báo cáo);
-    - TV4 duyệt cho TV1 (bộ mô phỏng, data based, test).
+    - TV4 duyệt cho TV1 (bộ mô phỏng, kiểm chứng công cụ DES, test).
 - **Trước khi mở PR:** chạy `python manage.py test` (tương đương `make verify` trong kế hoạch) và ghi trong PR: đã chạy lệnh gì, kết quả ra sao, phần nào do AI viết.
 - **Người review** đọc code, chạy lại ít nhất một ca và kiểm tra con số có khớp log thô trong `results/raw/` không.
 

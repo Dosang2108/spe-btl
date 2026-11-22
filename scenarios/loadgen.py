@@ -26,7 +26,8 @@ Cách khởi chạy (`launcher`): "run" (asyncio.run), "runner" (asyncio.Runner)
 
 Ví dụ:
     python manage.py runtime --runtime node --lam 0.5
-    python manage.py runtime --runtime all --lam 0.9 --reps 3
+    python manage.py runtime --runtime main --lam 0.9 --reps 3   (5 hệ thống chính)
+    python manage.py runtime --runtime all --lam 0.9 --reps 3    (thêm 3 mốc so sánh)
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ import sys
 
 from common.rng import Streams
 from common.stats import Tally, mean_ci
-from models.runtimes.registry import COMPARED, RUNTIMES, make_runtime
+from models.runtimes.registry import BASELINES, COMPARED, RUNTIMES, group_of, make_runtime
 from sim.launch import LAUNCHERS, launch
 from sim.nbloop import NBEventLoop, NBProcess, SimTimeout
 
@@ -212,6 +213,7 @@ def run(runtime: str = "node", lam: float = 0.5, cpu_mean: float = 1.0, io_mean:
     finished = sum(out.values())
     n = client.arrivals
     res = dict(
+        group=group_of(runtime),
         X=out["ok"] / span,
         X_all=finished / span,
         latency_mean=client.latency.mean(),
@@ -230,8 +232,8 @@ def run(runtime: str = "node", lam: float = 0.5, cpu_mean: float = 1.0, io_mean:
 
 
 def main(argv=None) -> None:
-    p = argparse.ArgumentParser(description="Client open-loop + mô hình runtime (Spring, Loom, Node.js, Bun)")
-    p.add_argument("--runtime", default="all", help=f"một trong {list(RUNTIMES)} hoặc all (= {COMPARED})")
+    p = argparse.ArgumentParser(description="Client open-loop + mô hình DES của asyncio, Node.js, Bun, Python bỏ GIL, Spring Loom")
+    p.add_argument("--runtime", default="all", help=f"một trong {list(RUNTIMES)}; main (= {COMPARED}); all (= main + {BASELINES})")
     p.add_argument("--lam", type=float, default=0.5, help="request/ms")
     p.add_argument("--cpu-mean", type=float, default=1.0, help="ms")
     p.add_argument("--io-mean", type=float, default=10.0, help="ms")
@@ -249,7 +251,7 @@ def main(argv=None) -> None:
     a = p.parse_args(argv)
     if a.mech == "taskgroup" and not hasattr(asyncio, "TaskGroup"):
         sys.exit(f"taskgroup cần Python >= 3.11 (đang chạy {sys.version.split()[0]})")
-    names = COMPARED if a.runtime == "all" else [a.runtime]
+    names = {"main": COMPARED, "all": COMPARED + BASELINES}.get(a.runtime, [a.runtime])
     cols = ["X", "latency_mean", "latency_p99", "P_timeout", "P_reject", "P_error", "u_cpu"]
     print(f"{'runtime':<14}" + "".join(f"{c:>16}" for c in cols))
     for name in names:
