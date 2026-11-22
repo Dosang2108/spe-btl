@@ -88,6 +88,7 @@ spe-btl/
 ```
 
 Mỗi folder có `README.md` gồm: những gì đã có, checklist việc cần làm, và định nghĩa hoàn thành. Bắt đầu từ:
+- `docs/05-lo-trinh-doc-repo.md`: **lộ trình đọc repo**, file nào đọc trước, đọc để làm gì (cấu trúc, mã nguồn, chạy, tham số, log, so sánh).
 - `docs/04-danh-sach-van-de.md`: **sổ theo dõi vấn đề** (đã sửa, chưa sửa, ghi nhận); phát hiện hay sửa vấn đề nào thì cập nhật vào đây.
 - `docs/03-huong-dan-doc-code.md`: **hướng dẫn đọc code, chạy mô phỏng và đọc metric** (luồng một request, các bẫy khi đọc kết quả, bài tập tự kiểm tra).
 - `docs/00-yeu-cau-de.md`: bảng yêu cầu đề → code → người phụ trách → trạng thái.
