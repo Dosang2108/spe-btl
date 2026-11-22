@@ -8,12 +8,12 @@
 ### 0. `loadgen.py`: client open-loop cho 5 mô hình runtime (kịch bản chính của BTL)
 
 - Request gốc đến theo Poisson(λ) (request/ms); mỗi request là **một tác vụ asyncio** riêng, client không chờ request trước (open-loop).
-- Client lấy mẫu nhu cầu tài nguyên của từng request (CPU, thời gian I/O, loại I/O `db` / `http` / `fs`), nên **cùng seed thì cùng workload** cho mọi runtime; chỉ mô hình server khác (`models/runtimes/`).
+- Client lấy mẫu nhu cầu tài nguyên của từng request (CPU: Exp khi `cpu_cv2 = 1`, hyperexponential H2 cân bằng khi `cpu_cv2 > 1` bằng luồng riêng `cpu_branch`; thời gian I/O, loại I/O `db` / `http` / `fs`), nên **cùng seed thì cùng workload** cho mọi runtime; chỉ mô hình server khác (`models/runtimes/`).
 - Mỗi request gọi `calls` lời gọi con; cách phối hợp chọn bằng `mech`: `future`, `gather`, `as_completed`, `taskgroup` (TaskGroup huỷ lời gọi anh em khi một lời gọi lỗi).
 - Hoàn tất của lời gọi con là một Future; timeout tính bằng **thời gian mô phỏng**.
 - Khởi chạy bằng `--launcher run | runner | custom` (`asyncio.run`, `asyncio.Runner`, `asyncio.new_event_loop`); cùng seed cho kết quả giống hệt (test).
 - Kết quả mỗi lần chạy: goodput `X`, độ trễ mean/p95/p99, tỉ lệ timeout / từ chối / lỗi, số request còn dở, mức bận và độ dài hàng chờ từng trạm (định nghĩa trong `analysis/metrics.md`).
-- **Lệnh:** `python manage.py runtime --runtime all --lam 0.9 --reps 3` (mặc định đọc workload và tham số runtime từ `experiments/configs/runtime_compare.json`, nên chạy tay cùng cấu hình với thí nghiệm; ghi đè bằng cờ, ví dụ `--io-mean 200`; `--config none` để dùng mặc định của `registry.py`); thí nghiệm: `python manage.py matrix experiments/configs/runtime_compare.json`.
+- **Lệnh:** `python manage.py runtime --runtime all --lam 0.9 --reps 3` (mặc định đọc workload và tham số runtime từ `experiments/configs/runtime_compare_v2.json`, nên chạy tay cùng cấu hình với thí nghiệm; ghi đè bằng cờ, ví dụ `--io-mean 200 --cpu-cv2 10`; `--config experiments/configs/runtime_compare.json` là v1 không chia thời gian; `--config none` để dùng mặc định của `registry.py`); thí nghiệm: `python manage.py matrix experiments/configs/runtime_compare_v2.json`.
 
 ### 1. `channel.py`: Sender → Receiver, blocking vs non-blocking
 
@@ -78,7 +78,7 @@ Thầy liệt kê các luồng xử lý khi một thao tác giao tiếp bị t�
     6. Trong báo cáo phải tách rõ hai loại kết quả:
         - metric **mô phỏng** của các cơ chế: thời gian mô phỏng, không phụ thuộc GIL;
         - hiệu năng **chạy thật** dưới GIL và không GIL: thời gian thật.
-- [ ] Bước 4, 5, 7: bảng tham số workload của `loadgen.py` (λ, `cpu_mean`, `io_mean`, `p_fs`, `p_db`, `post_frac`, timeout, số worker cluster, kích thước pool libuv) với đơn vị, miền giá trị, lý do chọn. Bản đầu của tham số runtime nằm trong `models/runtimes/README.md`.
+- [ ] Bước 4, 5, 7: bảng tham số workload của `loadgen.py` (λ, `cpu_mean`, `cpu_cv2`, `io_mean`, `p_fs`, `p_db`, `post_frac`, timeout, số worker cluster, kích thước pool libuv) với đơn vị, miền giá trị, lý do chọn. Bản đầu của tham số runtime nằm trong `models/runtimes/README.md`.
 - [ ] Phần A (`bench/README.md`): đo dịch vụ mẫu trên Python asyncio, Node.js, Bun để có thời gian phục vụ thật, rồi điền `cpu_scale`, `io_scale`.
 
 ## Định nghĩa hoàn thành

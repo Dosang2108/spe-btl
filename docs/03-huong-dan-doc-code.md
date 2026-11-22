@@ -25,11 +25,11 @@ hoặc `hk261_spe_BKsyspeEvsim (1)/hk261_spe_BKsyspeEvsim/bkitevsim/...` (hai c�
 
 ```
 python manage.py check                     # in đường dẫn bkitevsim, phiên bản Python, GIL
-python manage.py test                      # toàn bộ test, khoảng 90 giây
+python manage.py test                      # toàn bộ test, khoảng 110 giây
 python manage.py runtime --runtime all --lam 0.9 --reps 3
 ```
 
-Lệnh cuối chạy cả 8 mô hình, mỗi mô hình 3 lần lặp, in bảng `trung bình ± nửa độ rộng KTC 95%`. Mặc định workload và tham số runtime lấy từ `experiments/configs/runtime_compare.json`; dòng đầu in ra file cấu hình đang dùng. Ghi đè bằng cờ, ví dụ `--io-mean 200`; `--config none` để dùng mặc định trong `models/runtimes/registry.py`.
+Lệnh cuối chạy cả 8 mô hình, mỗi mô hình 3 lần lặp, in bảng `trung bình ± nửa độ rộng KTC 95%`. Mặc định workload và tham số runtime lấy từ `experiments/configs/runtime_compare_v2.json` (bật chia thời gian của kernel thread); dòng đầu in ra file cấu hình đang dùng. Ghi đè bằng cờ, ví dụ `--io-mean 200 --cpu-cv2 10`; `--config experiments/configs/runtime_compare.json` để dùng v1 (không chia thời gian, tham chiếu); `--config none` để dùng mặc định trong `models/runtimes/registry.py`.
 
 Bảng lệnh đầy đủ ở `README.md`, mục "Lệnh chính".
 
@@ -117,6 +117,7 @@ Một trạm FIFO có `capacity` server: đây là "server" của lý thuyết h
 - `await acquire(timeout=None)`: còn chỗ thì lấy ngay; hết chỗ thì xếp hàng (future). Có timeout (theo thời gian mô phỏng) cho trường hợp như Hikari `connectionTimeout`.
 - `release()`: chuyển quyền thẳng cho người đứng đầu hàng, hoặc giảm `in_use`.
 - `await use(dt)` = `acquire` + `sleep(dt)` + `release`: một lượt phục vụ.
+- `RuntimeServer.hold(res, dt, quantum=None)` (`models/runtimes/base.py`) bọc các thao tác trên. `quantum=None` là `use(dt)` như trên (FIFO, chạy tới khi xong). `quantum=q` là **round-robin**: `acquire`, rồi lặp: chạy `q` ms, `release` (có người chờ thì server chuyển thẳng cho người đầu hàng), `acquire` lại (xếp cuối hàng; không ai chờ thì lấy lại ngay, không tốn thời gian mô phỏng), cho tới khi hết `dt`. Đây là chia thời gian của kernel thread (OS, GIL). Với RR, `Lq_cpu` tính cả thread bị preempt đang chờ lượt tiếp (số thread runnable đang chờ CPU), không chỉ request chưa được chạy lần nào.
 - Thống kê theo thời gian: `busy` (số server bận) và `queue` (số người chờ), dùng `TimeWeighted`.
 
 Trạm có `capacity=None` không tạo `SimResource`; `RuntimeServer.hold(None, dt)` chỉ `sleep(dt)`, tức **trạm trễ M/M/∞** (không ai phải chờ ai).
@@ -125,14 +126,14 @@ Trạm có `capacity=None` không tạo `SimResource`; `RuntimeServer.hold(None,
 
 Đây là phần quan trọng nhất để hiểu mọi mô hình. Ví dụ với `node`.
 
-1. **Sinh request** (`scenarios/loadgen.py:89, 92`): `LoadClient.coroutine_run` gửi cho chính mình event `GEN` sau thời gian Exp(λ). Khi `GEN` đến, `on_message` tạo một tác vụ `_request(rid)` và hẹn `GEN` tiếp theo. Client **không chờ** request trước xong (open-loop).
-2. **Lấy mẫu nhu cầu** (`_demand`, dòng 109): CPU ~ Exp(`cpu_mean`), tách `cpu_pre = cpu × (1 − post_frac)` và `cpu_post = cpu × post_frac`; I/O ~ Exp(`io_mean`); loại I/O: `fs` với xác suất `p_fs`, còn lại `db` với xác suất `p_db`, ngược lại `http`. **Client lấy mẫu**, server chỉ quyết định xếp hàng ở đâu, nên mọi runtime nhận cùng chuỗi nhu cầu với cùng seed.
-3. **Gửi** (`_send_call`, dòng 118): event `REQ` tới server, payload có `token` riêng (`T<rid>.<i>`).
-4. **Chờ trả lời** (`_await_call`, dòng 123): `recv(token, timeout=1000)`. Hết giờ thì ghi `timeout` và đánh dấu token "chết": phản hồi đến muộn được đếm là `late_responses`.
-5. **Server nhận** (`RuntimeServer.on_message`, `models/runtimes/base.py:53`): nếu số request trong server `n_in >= K` thì trả `reject` ngay; ngược lại tăng `n_in` và `accept` → `spawn(_serve(req))`: mỗi request một tác vụ.
+1. **Sinh request** (`scenarios/loadgen.py:114, 117`): `LoadClient.coroutine_run` gửi cho chính mình event `GEN` sau thời gian Exp(λ). Khi `GEN` đến, `on_message` tạo một tác vụ `_request(rid)` và hẹn `GEN` tiếp theo. Client **không chờ** request trước xong (open-loop).
+2. **Lấy mẫu nhu cầu** (`_demand`): CPU ~ Exp(`cpu_mean`) (khi `cpu_cv2 > 1`: H2 cân bằng trung bình, xem mục 7), tách `cpu_pre = cpu × (1 − post_frac)` và `cpu_post = cpu × post_frac`; I/O ~ Exp(`io_mean`); loại I/O: `fs` với xác suất `p_fs`, còn lại `db` với xác suất `p_db`, ngược lại `http`. **Client lấy mẫu**, server chỉ quyết định xếp hàng ở đâu, nên mọi runtime nhận cùng chuỗi nhu cầu với cùng seed.
+3. **Gửi** (`_send_call`, dòng 150): event `REQ` tới server, payload có `token` riêng (`T<rid>.<i>`).
+4. **Chờ trả lời** (`_await_call`, dòng 155): `recv(token, timeout=1000)`. Hết giờ thì ghi `timeout` và đánh dấu token "chết": phản hồi đến muộn được đếm là `late_responses`.
+5. **Server nhận** (`RuntimeServer.on_message`, `models/runtimes/base.py:76`): nếu số request trong server `n_in >= K` thì trả `reject` ngay; ngược lại tăng `n_in` và `accept` → `spawn(_serve(req))`: mỗi request một tác vụ.
 6. **Server phục vụ** (`handle` của từng mô hình, mục 6): đi qua các trạm, ví dụ node: event loop `cpu_pre` → I/O → event loop `cpu_post`.
-7. **Trả lời** (`finish`, dòng 89): giảm `n_in`, gửi event tên `token` về client với `status` là `ok` hoặc `error`.
-8. **Client ghi kết quả** (`_request`, dòng 143): nếu request đến sau warm-up thì tăng `outcome[ok|timeout|reject|error]`; nếu `ok` thì ghi độ trễ `now − t0`.
+7. **Trả lời** (`finish`, dòng 112): giảm `n_in`, gửi event tên `token` về client với `status` là `ok` hoặc `error`.
+8. **Client ghi kết quả** (`_request`, dòng 175): nếu request đến sau warm-up thì tăng `outcome[ok|timeout|reject|error]`; nếu `ok` thì ghi độ trễ `now − t0`.
 
 Với `calls > 1`, một request gốc gửi nhiều lời gọi con và phối hợp bằng `mech`: `future` (chờ lần lượt), `gather`, `as_completed`, `taskgroup` (một lời gọi lỗi thì huỷ anh em). Cấu hình hiện tại dùng `calls = 1`, khi đó mọi `mech` cho kết quả giống hệt (có test).
 
@@ -142,36 +143,43 @@ Mọi mô hình kế thừa `RuntimeServer` (`models/runtimes/base.py:21`) và c
 
 | Runtime | File:dòng | Trạm CPU | Lúc chờ I/O có giữ gì không | Giới hạn khác |
 |---|---|---|---|---|
-| `asyncio`, `node` | `event_loop.py:62` | event loop 1 server | không (I/O mạng là trạm trễ); `fs` dùng thread pool (8 / 4) | `io_pool` cho DB |
-| `node_cluster` | `event_loop.py:62` | 4 event loop riêng, chia round-robin | không | pool riêng mỗi process |
-| `bun` | `kernel_thread.py:122` | 4 event loop (Worker) + 4 core dùng chung | không | pool `fs` chung 16 |
-| `py_nogil` | `kernel_thread.py:97` | 4 core | **giữ thread**, nhưng không giữ core | thread không giới hạn |
-| `py_gil` | `kernel_thread.py:97` | **GIL = 1 server** | giữ thread, nhả GIL | |
-| `spring` | `kernel_thread.py:154` | 4 core | **giữ thread Tomcat** (200) | Hikari 50, `db_timeout` |
-| `loom` | `virtual_thread.py:46` | 4 carrier | không giữ carrier (unmount); nếu bị pin (`p_pin`, JDK < 24) thì giữ carrier suốt request (`_handle_pinned`, dòng 57) | Hikari 50 |
+| `asyncio`, `node` | `event_loop.py:67` | event loop 1 server | không (I/O mạng là trạm trễ); `fs` dùng thread pool (8 / 4) | `io_pool` cho DB |
+| `node_cluster` | `event_loop.py:67` | 4 event loop riêng, chia round-robin | không | pool riêng mỗi process |
+| `bun` | `kernel_thread.py` (`_handle_loop`) | 4 event loop (Worker) + 4 core dùng chung | không | pool `fs` chung 16 |
+| `py_nogil` | `kernel_thread.py` (`_handle_blocking`) | 4 core, RR 2,25 ms (v2) | **giữ thread**, nhưng không giữ core | thread không giới hạn; `spawn_cost` (mặc định 0) |
+| `py_gil` | `kernel_thread.py` (`_handle_blocking`) | **GIL = 1 server**, RR 5 ms (v2) | giữ thread, nhả GIL | `spawn_cost` (mặc định 0) |
+| `spring` | `kernel_thread.py` (`SpringPlatformThreads.handle`) | 4 core, RR 2,25 ms (v2) | **giữ thread Tomcat** (200) | Hikari 50, `db_timeout` |
+| `loom` | `virtual_thread.py` (`handle`) | 4 carrier, FIFO, không chia thời gian | không giữ carrier (unmount); nếu bị pin (`p_pin`, JDK < 24) thì giữ carrier suốt request (`_handle_pinned`, dòng 62) | Hikari 50 |
 | `mq` | `message_queue.py` | `consumers` | ca kiểm chứng M/M/c/K | |
 
 Sơ đồ hàng đợi chi tiết, bảng tham số có nguồn và giả định nằm ở `models/runtimes/README.md`.
 
 `cpu_scale`, `io_scale` (mọi runtime trừ `mq`) nhân vào thời gian CPU / I/O. Đây là chỗ đưa **tốc độ thực thi thật** của từng hệ thống vào mô hình, chỉ được điền từ số đo; hiện đều là 1.0, nên kết quả chỉ so sánh **cấu trúc hàng đợi**.
 
-**Hệ quả cần hiểu trước khi đọc kết quả:** vì cấu trúc trùng nhau, với tham số hiện tại một số cặp cho kết quả **giống hệt từng chữ số** cùng seed:
-- `py_nogil` ≡ `loom`: thread không giới hạn, 4 core, chờ I/O không chiếm core, đó đúng là cấu trúc của virtual thread. Mô hình chưa có chi phí của kernel thread (tạo thread, context switch, bộ nhớ).
-- `py_gil` ≡ `node` (≈ `asyncio`): GIL là 1 server CPU, giống một event loop.
-- `spring` ≈ `loom` khi 200 thread chưa bị dùng hết (I/O ngắn). Với `--io-mean 200` hai cái tách hẳn (mục 10, bài 3).
+RR 2,25 ms và 5 ms chỉ có khi bật `quantum` (file `runtime_compare_v2.json`; mặc định của `registry.py` là `None` = FIFO). Nguồn: GIL nhả theo `sys.getswitchinterval()` = 5 ms; Linux EEVDF với 4 core có lát 0,75 ms × (1 + ilog2 4) = 2,25 ms; JEP 444 nói scheduler của virtual thread không chia thời gian; Node.js chạy callback tới khi xong (chi tiết ở `models/runtimes/README.md`).
+
+**Hệ quả cần hiểu trước khi đọc kết quả:**
+- Với `runtime_compare.json` (v1, không bật quantum) một số cặp cho kết quả **giống hệt từng chữ số** cùng seed, vì cấu trúc trùng nhau:
+  - `py_nogil` ≡ `loom`: thread không giới hạn, 4 core, chờ I/O không chiếm core, đó đúng là cấu trúc của virtual thread.
+  - `py_gil` ≡ `node` (≈ `asyncio`): GIL là 1 server CPU FIFO, giống một event loop.
+  - `spring` ≈ `loom` khi 200 thread chưa bị dùng hết (I/O ngắn). Với `--io-mean 200` hai cái tách hẳn (mục 11, bài 3).
+- Với `runtime_compare_v2.json` các cặp tách theo cơ chế: chia thời gian (kernel thread so với Loom và event loop: head-of-line blocking khi request nặng CPU), trần thread (spring), pool fs (node 4, asyncio 8 so với py_gil không có), và `spawn_cost`, `p_pin` khi quét bằng ba file nhỏ (`py_thread_cost.json`, `loom_pinning.json`, `spring_threads.json`).
+- Nhưng với CPU Exp, chia thời gian gần như KHÔNG đổi trung bình (lý thuyết: mọi kỷ luật bảo toàn công việc không dùng cỡ job có cùng L, W, U khi phục vụ mũ; chỉ đuôi khác). Phải nhìn `cpu_cv2 = 10` (một ít request rất nặng) và đuôi (p99, `Lq_cpu`), không chỉ `latency_mean` ở `cpu_cv2 = 1`.
+- Vẫn trùng hoặc gần trùng, và đúng theo mô hình: `spring` ≡ `py_nogil` khi 200 thread chưa đầy và `spawn_cost = 0` (cùng loại kernel thread, cùng scheduler; khác thật nằm ở trần thread, chi phí tạo thread, tốc độ thực thi `cpu_scale` chờ `bench/`); `node` ≡ `asyncio` khi pool fs không có hàng chờ; mọi runtime cùng nghẽn ở pool DB 50 khi tải DB vượt 50 (khi đó khác biệt bị che).
 
 Đây không phải lỗi code mà là điều mô hình nói. Khi viết báo cáo phải giải thích được vì sao, và chọn factor làm lộ khác biệt.
 
 ## 7. Số ngẫu nhiên, seed, warm-up
 
-- **CRN (Common Random Numbers)** (`common/rng.py`): mỗi nguồn ngẫu nhiên là một luồng riêng theo tên (`arrival`, `cpu`, `io`, `io_kind`, `io_db`, `pin:loom`, ...), khởi tạo từ `sha256(seed:tên)`. Cùng seed thì cùng chuỗi, bất kể runtime nào. So sánh hai runtime cùng seed là so sánh cặp, phương sai nhỏ hơn.
+- **CRN (Common Random Numbers)** (`common/rng.py`): mỗi nguồn ngẫu nhiên là một luồng riêng theo tên (`arrival`, `cpu`, `io`, `io_kind`, `io_db`, `pin:loom`, `cpu_branch` (chỉ khi `cpu_cv2 > 1`: chọn nhánh H2), ...), khởi tạo từ `sha256(seed:tên)`. Cùng seed thì cùng chuỗi, bất kể runtime nào. So sánh hai runtime cùng seed là so sánh cặp, phương sai nhỏ hơn.
+- Khi `cpu_cv2 = 1` (mặc định) `_demand` không rút thêm số nào; `cpu_cv2 > 1` rút 1 số `cpu_branch` rồi vẫn đúng 1 số `cpu`, nên luồng `cpu` giữ nguyên số lần rút giữa các mức `cpu_cv2`.
 - `_demand` luôn rút cả `io_kind` lẫn `io_db` dù không cần, để chuỗi số không lệch giữa các cấu hình.
 - **Warm-up**: event `WARMUP` ở `t = warmup` xoá thống kê theo thời gian của server; client chỉ tính request có `t0 >= warmup`. Mọi metric tính trên khoảng `span = horizon − warmup`.
 - **Lặp lại**: mỗi lần lặp dùng một seed khác (`seed, seed+1, ...`); mỗi lần cho một giá trị metric; KTC 95% tính qua các lần lặp bằng phân phối t (`common/stats.py: mean_ci`).
 
 ## 8. Metric: định nghĩa, nơi tính, cách đọc
 
-Định nghĩa đầy đủ ở `analysis/metrics.md`. Metric của kịch bản chính (`scenarios/loadgen.py: run`, dòng 197) và server (`RuntimeServer.results`, `base.py:98`):
+Định nghĩa đầy đủ ở `analysis/metrics.md`. Metric của kịch bản chính (`scenarios/loadgen.py: run`) và server (`RuntimeServer.results`, `base.py:121`):
 
 | Metric | Công thức trong code | Đơn vị | Đọc thế nào |
 |---|---|---|---|
@@ -212,10 +220,11 @@ Trước khi tin một con số, kiểm tra:
 ## 10. Thí nghiệm, log thô và phân tích
 
 ```
-python manage.py matrix experiments/configs/runtime_compare.json      # chạy ma trận, ghi results/raw/
-python manage.py summarize "results/raw/runtime_compare__*.csv" --by runtime,lam --metrics X,latency_mean,P_timeout
+python manage.py matrix experiments/configs/runtime_compare_v2.json   # chạy ma trận (640 lần), ghi results/raw/
+python manage.py summarize "results/raw/runtime_compare_v2__*.csv" --by runtime,lam,io_mean,cpu_cv2 --metrics X,latency_mean,P_timeout
 ```
 
+- `runtime_compare.json` (v1) giữ làm tham chiếu không chia thời gian. Ba file nhỏ `spring_threads.json`, `loom_pinning.json`, `py_thread_cost.json` quét tham số riêng một runtime (runner truyền factor tham số runtime cho MỌI runtime trong file, nên file chỉ chứa runtime đó).
 - File cấu hình có `fixed` (tham số cố định, kể cả `runtime_params` cho từng runtime), `factors` (mọi tổ hợp được chạy), `replications`, `seed0`. Mọi tổ hợp dùng chung bộ seed (CRN).
 - Mỗi lần chạy ghi một CSV (mỗi dòng một lần lặp) và một `.meta.json` (commit, có thay đổi chưa commit không, cấu hình đầy đủ, phiên bản Python, GIL, CPU). Nên commit trước khi chạy để `git_dirty = false`.
 - Không sửa, không xoá file trong `results/raw/`. Lần chạy bị loại thì ghi lý do vào `results/EXCLUDED.md`.
@@ -227,7 +236,7 @@ python manage.py summarize "results/raw/runtime_compare__*.csv" --by runtime,lam
 |---|---|---|
 | `test_bkitevsim_bugs.py` | bằng chứng lỗi | các lỗi B1, B2, B3, B5, B6, B11 của bkitevsim vẫn còn |
 | `test_nbloop.py` | verification | không mất tín hiệu đánh thức, giao đúng một lần theo FIFO, timeout theo thời gian mô phỏng, gather / TaskGroup, tài nguyên FIFO, lỗi nổi lên, cùng seed cho kết quả giống hệt |
-| `test_runtimes.py` | validation + verification | mỗi runtime ở ca suy biến khớp công thức (M/M/1, M/M/c, M/M/c/K, M/M/∞); cùng seed cho kết quả giống hệt giữa các launcher, giữa các `mech` khi `calls = 1`; bảo toàn; timeout |
+| `test_runtimes.py` | validation + verification | mỗi runtime ở ca suy biến khớp công thức (M/M/1, M/M/c, M/M/c/K, M/M/∞; M/G/1 Pollaczek-Khinchine và M/G/1-PS cho `cpu_cv2`, `quantum`, `spawn_cost`); tham số mới ở mặc định giống hệt code cũ; cùng seed cho kết quả giống hệt giữa các launcher, giữa các `mech` khi `calls = 1`; bảo toàn; timeout |
 | `test_validation.py` | validation | 6 mô hình hàng đợi, mạng Jackson, channel, fanout so với giải tích |
 
 Verification: "xây đúng hệ thống" (code làm đúng điều mình định). Validation: "xây đúng cái cần xây" (mô hình khớp với lý thuyết; về sau khớp với số đo hệ thống thật).
@@ -259,12 +268,12 @@ Kết quả: spring `X = 0.83`, `latency_mean = 615 ms`; loom `X = 1.34`, `laten
 1. Ở đâu client quyết định một request là `timeout`, và phản hồi đến sau đó đi đâu?
 2. Vì sao `recv` phải xem hộp thư trước khi tạo future? Lỗi nào của bkitevsim gốc liên quan?
 3. Trong `SpringLoom`, chỗ nào khiến chờ I/O không chiếm carrier, và chỗ nào làm ngược lại khi bị pin?
-4. Vì sao `py_nogil` và `loom` cho kết quả giống hệt nhau? Cần thêm gì vào mô hình để chúng khác nhau?
+4. Với `runtime_compare.json` (v1) vì sao `py_nogil` và `loom` cho kết quả giống hệt nhau? Cơ chế nào trong v2 làm chúng khác nhau (gợi ý: `quantum`), và vì sao với `--cpu-cv2 1` khác biệt vẫn rất nhỏ còn `--cpu-cv2 10` thì lộ rõ ở tải CPU cao?
 
 ## 12. Hạn chế đã biết (nên nêu trong báo cáo)
 
 - Mọi `cpu_scale`, `io_scale` đang là 1.0 vì chưa có số đo hệ thống thật (`bench/` chưa có code): kết quả chỉ so sánh cấu trúc hàng đợi, không so sánh tốc độ thực thi.
-- Chưa mô hình chi phí của kernel thread (tạo thread, context switch, bộ nhớ), nên `py_nogil` ≡ `loom`.
-- CPU được mô hình là FIFO, hệ điều hành thật chia thời gian (processor sharing); với phục vụ mũ, thời gian đáp ứng trung bình như nhau ở 1 server, với nhiều server là xấp xỉ.
+- Kernel thread đã có chia thời gian (round-robin `quantum`), nhưng chưa có chi phí chuyển ngữ cảnh, chi phí tạo thread có số đo (`spawn_cost` chỉ là mức quét), giới hạn số thread của hệ điều hành (vấn đề #23). Bun chưa chia thời gian khi số Worker vượt số core.
+- RR trên một hàng chung chỉ là xấp xỉ của Linux EEVDF (runqueue mỗi core, task vừa thức dậy được ưu tiên) và của GIL (OS chọn thread nhận GIL); với phục vụ mũ, thời gian đáp ứng trung bình như FIFO, nên khác biệt chỉ lộ khi `cpu_cv2 > 1`. `cpu_cv2`, `spawn_cost`, `p_pin` không có số đo, chỉ là mức quét.
 - Event chưa có độ ưu tiên (lỗi B11); các mô hình hiện tại không cần.
 - Lỗi giao tiếp mới ở mức kịch bản (timeout, reject, hết giờ chờ kết nối DB, `p_loss` trong `fanout.py`), chưa ở lớp nền.

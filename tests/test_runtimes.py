@@ -3,6 +3,8 @@
 Validation: mỗi mô hình ở một ca suy biến phải khớp công thức giải tích (models/queues/analytic.py).
 Verification: cùng seed cho kết quả giống hệt (giữa các cách khởi chạy, giữa các cơ chế khi calls=1,
 giữa Bun 1 thread và Node.js); bảo toàn số request (đến = xong + còn dở); timeout và huỷ đúng logic.
+Chia thời gian của kernel thread (quantum), chi phí tạo thread (spawn_cost) và nhu cầu CPU H2 (cpu_cv2):
+mặc định phải giống hệt code cũ; ca suy biến khớp M/G/1 (Pollaczek-Khinchine), M/G/1-PS, M/M/c.
 Đơn vị thời gian: ms. Horizon ngắn để test chạy nhanh; sai số cho phép 8%.
 """
 import asyncio
@@ -10,9 +12,10 @@ import math
 import unittest
 
 from common.stats import mean_ci
-from models.queues.analytic import mmck
+from common.rng import Streams
+from models.queues.analytic import mg1_sojourn, mmck
 from models.runtimes.registry import BASELINES, COMPARED
-from scenarios.loadgen import MECHS, run
+from scenarios.loadgen import MECHS, LoadClient, run
 
 TOL = 0.08
 NOIO = dict(io_mean=0.0, p_fs=0.0, post_frac=0.0)
@@ -250,6 +253,111 @@ class TestVirtualThread(unittest.TestCase):
         for rt in ("loom", "spring"):
             with self.assertRaises(ValueError):
                 run(rt, lam=0.5, horizon=100, warmup=10, cpu_scale=0.0)
+
+
+class TestTimeSharing(unittest.TestCase):
+    """Round-robin lượng tử `quantum` ở trạm CPU của kernel thread, và nhu cầu CPU H2 `cpu_cv2`."""
+    KW = dict(lam=1.0, cpu_mean=1.0, io_mean=5.0, p_fs=0.1, p_db=0.5, post_frac=0.2, horizon=1500.0,
+              warmup=100.0, seed=9)
+
+    def test_quantum_none_or_huge_is_identical(self):
+        # quantum lớn hơn mọi nhu cầu => mỗi lượt CPU là acquire, sleep, release: đúng như use(): giống hệt FIFO
+        for rt in ("py_nogil", "py_gil", "spring"):
+            kw = dict(self.KW, cores=2) if rt == "spring" else self.KW
+            base = run(rt, **kw)
+            same(self, base, run(rt, quantum=None, **kw), f"{rt}: quantum=None")
+            same(self, base, run(rt, quantum=1e9, **kw), f"{rt}: quantum=1e9")
+
+    def test_cpu_cv2_one_is_identical(self):
+        for rt in ("node", "loom"):
+            same(self, run(rt, cpu_cv2=1.0, **self.KW), run(rt, **self.KW), f"{rt}: cpu_cv2=1")
+
+    def test_h2_demand_moments(self):
+        # H2 cân bằng: E[S] = m, E[S^2] = (1 + cv2) m^2 => cv2 đúng bằng tham số. Không cần event loop.
+        cl = LoadClient(0.5, 1.0, 0.0, 0.0, 1.0, 0.0, None, 1, "gather", Streams(1), 0.0, cpu_cv2=4.0)
+        xs = [cl._demand()["cpu_pre"] for _ in range(200000)]
+        m = sum(xs) / len(xs)
+        c2 = sum((x - m) ** 2 for x in xs) / len(xs) / (m * m)
+        close(self, m, 1.0, "H2 trung bình", tol=0.02)
+        close(self, c2, 4.0, "H2 cv2", tol=0.05)
+
+    def test_fifo_hyperexp_is_mg1_pk(self):
+        # node, không I/O, CPU H2 (cv2 = 4): event loop là M/G/1 FCFS; E[S^2] = (1 + cv2) E[S]^2 = 5
+        s = avg("node", "latency_mean", reps=6, horizon=10000.0, lam=0.5, cpu_mean=1.0, cpu_cv2=4.0, **NOIO)
+        close(self, s["latency_mean"], mg1_sojourn(0.5, 1.0, 5.0), "node H2 W (P-K)")
+
+    def test_gil_round_robin_is_mg1_ps(self):
+        # GIL là 1 server; RR với lượng tử nhỏ => M/G/1-PS: W = E[S] / (1 - rho) = 2, không phụ thuộc phân phối
+        kw = dict(lam=0.5, cpu_mean=1.0, cpu_cv2=4.0, reps=4, horizon=6000.0, **NOIO)
+        rr = avg("py_gil", "latency_mean u_cpu", quantum=0.1, **kw)
+        fifo = avg("py_gil", "latency_mean", quantum=None, **kw)
+        close(self, rr["latency_mean"], 1.0 / (1.0 - 0.5), "py_gil RR W (PS)")
+        close(self, rr["u_cpu"], 0.5, "py_gil RR U")
+        self.assertLess(rr["latency_mean"], fifo["latency_mean"] - 0.5, "RR phải tốt hơn FIFO khi CPU H2")
+
+    def test_round_robin_exponential_keeps_mmc_mean(self):
+        # phục vụ mũ: RR và FIFO có cùng quá trình sinh-tử => L, W, U như M/M/2
+        ref = mmck(1.4, 1.0, 2, None)
+        s = avg("py_nogil", "latency_mean u_cpu", lam=1.4, cpu_mean=1.0, cores=2, quantum=0.25, **NOIO)
+        close(self, s["latency_mean"], ref["W"], "py_nogil RR W")
+        close(self, s["u_cpu"], ref["U"], "py_nogil RR U")
+
+    def test_round_robin_single_server_conserves_work(self):
+        # 1 server: công việc còn lại theo thời gian như nhau với mọi kỷ luật bảo toàn công việc => u_cpu bằng nhau
+        kw = dict(lam=0.5, cpu_mean=1.0, cpu_cv2=4.0, horizon=3000.0, warmup=300.0, seed=3, **NOIO)
+        rr, fifo = run("py_gil", quantum=0.3, **kw), run("py_gil", quantum=None, **kw)
+        self.assertLessEqual(abs(rr["u_cpu"] - fifo["u_cpu"]), 1e-9)
+        self.assertEqual(rr["arrivals"], fifo["arrivals"])
+        self.assertNotEqual(rr["latency_mean"], fifo["latency_mean"])
+
+    def test_quantum_without_core_limit_is_noop(self):
+        # cores=None: trạm CPU vô hạn, quantum không có tác dụng
+        kw = dict(lam=2.0, threads=3, cores=None, db_pool=None, K=None, horizon=1500.0, warmup=100.0, seed=9,
+                  **NOIO)
+        same(self, run("spring", quantum=0.1, **kw), run("spring", **kw), "spring cores=None: quantum")
+
+    def test_quantum_validation(self):
+        kw = dict(lam=0.5, horizon=100, warmup=10)
+        for rt in ("py_nogil", "spring"):
+            for q in (0, -1):
+                with self.assertRaises(ValueError):
+                    run(rt, quantum=q, **kw)
+        with self.assertRaises(ValueError):
+            run("bun", quantum=2.25, **kw)          # Bun chạy callback tới khi xong
+        for rt in ("loom", "node"):
+            with self.assertRaises(TypeError):
+                run(rt, quantum=1.0, **kw)          # không có tham số này
+        with self.assertRaises(ValueError):
+            run("node", cpu_cv2=0.5, **kw)
+
+
+class TestKernelThreadCost(unittest.TestCase):
+    """spawn_cost: chi phí tạo thread khi mỗi request một thread mới, cộng vào lượt CPU đầu."""
+
+    def test_spawn_cost_zero_is_identical(self):
+        for rt in ("py_nogil", "py_gil"):
+            same(self, run(rt, spawn_cost=0.0, **TestTimeSharing.KW), run(rt, **TestTimeSharing.KW),
+                 f"{rt}: spawn_cost=0")
+
+    def test_spawn_cost_gil_is_mg1(self):
+        # GIL phục vụ S + s, S ~ Exp(1), s = 0.2: E[S+s] = E[S] + s = 1.2; E[(S+s)^2] = E[S^2] + 2 s E[S] + s^2
+        # = 2 + 0.4 + 0.04 = 2.44 => W theo P-K; u_cpu = lam (1 + s) = 0.6
+        s = avg("py_gil", "latency_mean u_cpu", reps=6, horizon=10000.0, lam=0.5, cpu_mean=1.0, spawn_cost=0.2,
+                **NOIO)
+        close(self, s["latency_mean"], mg1_sojourn(0.5, 1.2, 2.0 + 2 * 0.2 * 1.0 + 0.2 ** 2), "py_gil spawn W")
+        close(self, s["u_cpu"], 0.5 * 1.2, "py_gil spawn U")
+
+    def test_spawn_cost_validation(self):
+        kw = dict(lam=0.5, horizon=100, warmup=10)
+        with self.assertRaises(ValueError):
+            run("py_nogil", spawn_cost=-0.1, **kw)
+        with self.assertRaises(ValueError):
+            run("py_nogil", spawn_cost=0.1, threads=4, **kw)    # thread pool dùng lại thread
+        with self.assertRaises(ValueError):
+            run("bun", spawn_cost=0.1, **kw)
+        for rt in ("spring", "loom", "node"):
+            with self.assertRaises(TypeError):
+                run(rt, spawn_cost=0.1, **kw)
 
 
 class TestMessageQueue(unittest.TestCase):

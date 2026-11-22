@@ -25,16 +25,18 @@ Client lấy mẫu nhu cầu tài nguyên của từng request (cùng seed thì 
 
 | Nhu cầu | Phân phối | Ý nghĩa |
 |---|---|---|
-| `cpu` | Exp(trung bình `cpu_mean`) | thời gian CPU; phần `post_frac` chạy sau I/O (callback hoàn tất, serialize response) |
+| `cpu` | `cpu_cv2 = 1`: Exp(trung bình `cpu_mean`). `cpu_cv2 > 1`: hyperexponential H2 cân bằng trung bình, cùng trung bình `cpu_mean`, hệ số biến thiên bình phương `cpu_cv2` | thời gian CPU; phần `post_frac` chạy sau I/O (callback hoàn tất, serialize response) |
 | `io` | Exp(trung bình `io_mean`) | thời gian chờ I/O |
 | `io_kind` | `fs` với xác suất `p_fs`; còn lại `db` với xác suất `p_db`, ngược lại `http` | `db`: truy vấn DB qua pool kết nối; `http`: gọi dịch vụ khác; `fs`: file, crypto |
+
+H2 cân bằng (`cpu_cv2` = c² > 1): r = √((c² − 1)/(c² + 1)), p₁ = (1 + r)/2, p₂ = 1 − p₁; với xác suất p₁ lấy Exp trung bình m₁ = `cpu_mean`/(2p₁), với xác suất p₂ lấy Exp trung bình m₂ = `cpu_mean`/(2p₂). Kiểm tra: E[S] = `cpu_mean`, E[S²] = (1 + c²)·`cpu_mean`² (có test). Chọn nhánh bằng luồng ngẫu nhiên riêng `cpu_branch` (1 số mỗi lời gọi), rồi luồng `cpu` vẫn rút đúng 1 số; luồng `cpu_branch` chỉ được tạo khi `cpu_cv2 > 1`, nên `cpu_cv2 = 1` giống hệt trước đây và CRN giữa các mức `cpu_cv2` được giữ. Giá trị `cpu_cv2` không có số đo: là mức quét. Ví dụ c² = 10: khoảng 5% request nặng, trung bình khoảng 10,5 ms (dài hơn lát 2,25 ms và 5 ms). Với CPU Exp(1 ms) hầu như không request nào dài hơn lát, nên chia thời gian gần như không đổi gì; chỉ khi `cpu_cv2 > 1` khác biệt giữa chia thời gian và chạy tới khi xong mới lộ ra.
 
 ## Sơ đồ hàng đợi từng runtime
 
 ```
 EVENT LOOP
 asyncio, node  (1 process, 1 event loop)
-  REQ --> [event loop: 1 server, FIFO] cpu_pre
+  REQ --> [event loop: 1 server, FIFO, chạy tới khi xong] cpu_pre
             -> I/O db, http: trạm trễ M/M/inf (io_pool=N nếu muốn giới hạn như pool của driver)
             -> I/O fs: [thread pool phụ: c = pool_size]  node: libuv 4;  asyncio: default executor 8
           --> [event loop: 1 server, FIFO] cpu_post -> trả lời
@@ -52,18 +54,20 @@ bun  (mode="loop": `threads` Worker, mỗi Worker là một kernel thread có ev
 
 py_nogil, py_gil  (mode="blocking": mỗi request giữ 1 thread; threads=None là mỗi request một thread mới)
   REQ --> [threads: c = threads, mặc định không giới hạn] --giữ thread suốt request-->
-            CPU [py_nogil: c = cores | py_gil: GIL, 1 server] -> I/O (thread bị chặn, không giữ GIL) -> CPU
+            CPU [py_nogil: c = cores, RR 2,25 ms | py_gil: GIL, 1 server, RR 5 ms] (+ spawn_cost ở lượt CPU đầu nếu mỗi
+            request một thread) -> I/O (thread bị chặn, không giữ GIL) -> CPU [như trước]
+            RR = round-robin lượng tử `quantum`, chỉ khi bật (quantum = None là FIFO); bật trong runtime_compare_v2.json
 
 spring  (Spring MVC + Tomcat, tắt virtual thread)
   REQ --K--> [Tomcat threads: c = threads] --giữ thread suốt request-->
-               CPU [cores, FIFO] -> I/O -> CPU [cores, FIFO] -> trả lời
+               CPU [cores, RR 2,25 ms nếu bật quantum] -> I/O -> CPU [cores, RR] -> trả lời
                I/O db  : [Hikari: c = db_pool, chờ tối đa db_timeout -> lỗi], giữ kết nối io ms
                I/O http, fs: thread bị chặn io ms
 
 MULTI VIRTUAL THREAD
 loom  (Spring + virtual thread)
   REQ --K--> mỗi request một virtual thread (không giới hạn)
-               CPU [carrier: c = cores, FIFO] -> I/O (KHÔNG giữ carrier) -> CPU [carrier]
+               CPU [carrier: c = cores, FIFO, không chia thời gian (JEP 444)] -> I/O (KHÔNG giữ carrier) -> CPU [carrier]
                I/O db  : [Hikari: c = db_pool]; http, fs: trạm trễ
                pinning (xác suất p_pin, chỉ khi jdk < 24): giữ carrier từ đầu tới cuối, kể cả lúc chờ I/O
 
@@ -78,6 +82,11 @@ mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử
 | `threads` | spring | thread | 200 | ≥ 1 | Tomcat `maxThreads` mặc định 200 [1] |
 | `threads` | py_nogil, py_gil | thread | None (mỗi request một thread) | ≥ 1 hoặc None | `http.server.ThreadingHTTPServer` tạo một thread cho mỗi request [10]; đặt N để mô phỏng `ThreadPoolExecutor` (mặc định `min(32, số CPU + 4)` = 8 [7]) và quét |
 | `threads` | bun | Worker (kernel thread) | 4 | ≥ 1 | một Worker cho mỗi core của máy giả định; mỗi Worker chạy trên một thread riêng [8]. Quét 1, 2, 4, 8 |
+| `quantum` | py_gil | ms | None (FIFO); v2: 5.0 | None hoặc > 0 | GIL nhả theo `sys.getswitchinterval()`, mặc định 5 ms [11]: What's New In Python 3.2 ("It currently defaults to 5 milliseconds"); CPython `Python/ceval_gil.c`, `#define DEFAULT_INTERVAL 5000` (micro giây), kiểm tra ở tag v3.12.3 và v3.13.0 |
+| `quantum` | py_nogil, spring | ms | None (FIFO); v2: 2.25 | None hoặc > 0 | lát thời gian mặc định của scheduler EEVDF của Linux: base slice 0,75 ms × (1 + ilog2(min(số core, 8))) = 2,25 ms với 4 core, `kernel/sched/fair.c` v6.6 và v6.12 [12]. Từ v6.18 giá trị gốc là 0,70 ms (2,1 ms với 4 core); chỉnh được bằng debugfs `sched/base_slice_ns` |
+| `quantum` | loom, node, asyncio, node_cluster, bun, mq | – | không có tham số | – | loom: JEP 444 "The scheduler does not currently implement time sharing for virtual threads" [3]; Node.js: callback chạy tới khi xong [5]; truyền vào thì `TypeError` (bun: `ValueError`) |
+| `spawn_cost` | py_nogil, py_gil (chỉ `mode="blocking"`, `threads=None`) | ms CPU mỗi request | 0.0; `py_thread_cost.json`: 0, 0.05, 0.2 | ≥ 0; > 0 chỉ khi `threads=None` | KHÔNG có số đo: mức quét. Căn cứ định tính: `ThreadingHTTPServer` mỗi request một thread [10]; JEP 444: "Platform threads, by contrast, are heavyweight and expensive, and thus often must be pooled" [3]. Cộng vào lượt CPU đầu, không nhân `cpu_scale` |
+| `cpu_cv2` | workload (client, mọi runtime) | không thứ nguyên | 1.0 (Exp); v2: factor 1 và 10 | ≥ 1 | KHÔNG có số đo: mức quét. 1 = Exp như trước, > 1 = H2 cân bằng (xem "Workload chung") |
 | `K` | spring, loom | request | 8192 + 100 | ≥ threads hoặc None | Tomcat NIO `maxConnections` 8192 + `acceptCount` 100 [1] |
 | `cores` | spring, loom, node_cluster, bun, py_* | core | 4 | ≥ 1 hoặc None (vô hạn) | máy giả định 4 core; với loom là số carrier (mặc định của scheduler bằng số processor) [3] |
 | `gil` | py_nogil, py_gil | – | False / True | True, False | bản 3.13t tắt GIL [9]; có GIL thì chỉ một thread chạy bytecode tại một thời điểm |
@@ -98,13 +107,15 @@ mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử
 ## Giả định (mỗi giả định có nguồn hoặc được đưa thành tham số)
 
 1. Kernel thread của Spring bị **giữ** trong suốt request, kể cả lúc chờ I/O (mô hình thread-per-request của Tomcat) [1]. Thread của `py_*` cũng vậy (I/O chặn thread); mặc định mỗi request một thread như `ThreadingHTTPServer` [10].
-2. CPU của các thread được mô hình là trạm FIFO `cores` server. Hệ điều hành thật chia thời gian (processor sharing); với thời gian phục vụ mũ, M/M/1 FIFO và PS có cùng thời gian đáp ứng trung bình, còn với nhiều core đây là xấp xỉ. Cần ghi điều này vào báo cáo.
+2. CPU của kernel thread là trạm `cores` server, round-robin lượng tử `quantum` trên MỘT hàng chung (chạy tối đa `quantum` ms rồi xếp cuối hàng; không ai chờ thì chạy tiếp). Đây là xấp xỉ của Linux EEVDF: Linux thật có runqueue riêng mỗi core, chọn task có virtual deadline sớm nhất (gần processor sharing có trọng số), và task vừa thức dậy sau I/O có thể được ưu tiên; mô hình có thể đánh giá thấp lợi ích của kernel thread cho phần `cpu_post`. Khi quantum → 0 RR tiến tới processor sharing (PS). Với phục vụ mũ trung bình không đổi, mọi kỷ luật bảo toàn công việc không dùng cỡ job (FIFO, RR, PS) có cùng L, W, U; khác biệt trung bình chỉ xuất hiện khi `cpu_cv2 > 1` và có request dài hơn lát (tách `cpu_pre`/`cpu_post` làm hỗn hợp có c² ≈ 1,7 nên ngay với `cpu_cv2 = 1` vẫn có thể có khác biệt nhỏ). `quantum = None` là FIFO như trước (mặc định của lớp và của registry); bật bằng file cấu hình. Thống kê `Lq_cpu` với RR tính cả thread bị preempt đang chờ lượt tiếp (số thread runnable đang chờ CPU). Loom và event loop không chia thời gian (xem giả định 3 và 6).
 3. Scheduler của virtual thread là ForkJoinPool chạy chế độ FIFO, số carrier mặc định bằng số processor; khi virtual thread chờ I/O mạng nó unmount và carrier rảnh [3].
 4. Pinning: virtual thread chạy trong khối `synchronized` mà bị chặn thì giữ carrier (JDK 21) [3]; JDK 24 bỏ việc này [4]. Tỉ lệ request bị pin là tham số `p_pin`.
 5. File I/O của virtual thread: JDK bù bằng cách tạm tăng số carrier, nên mô hình coi như không giữ carrier [3].
 6. Node.js và Python asyncio chạy code ứng dụng trên một event loop (1 server); Node.js đẩy fs, `dns.lookup`, crypto, zlib sang libuv thread pool [5], asyncio đẩy việc chặn sang default executor qua `run_in_executor` / `to_thread` [7]; I/O mạng không dùng thread pool.
 7. Bun được xếp vào multi kernel thread theo cách phân loại của thầy: ứng dụng chạy `threads` Worker, mỗi Worker là một kernel thread có event loop riêng [8], các thread chia chung `cores` core và một thread pool I/O file. Với `threads=1` mô hình trùng Node.js 1 process (có test). Mọi khác biệt về tốc độ của Bun so với Node.js là tham số `cpu_scale`, `io_scale`.
-8. GIL được mô hình là trạm 1 server FIFO cho phần CPU; thread đang chờ I/O nhả GIL. CPython thật chuyển GIL theo chu kỳ (`sys.getswitchinterval()`, mặc định 5 ms), gần với processor sharing hơn FIFO; như giả định 2, thời gian đáp ứng trung bình không đổi khi phục vụ mũ.
+8. GIL được mô hình là trạm 1 server cho phần CPU, round-robin lượng tử 5 ms (`sys.getswitchinterval()` [11]) khi bật `quantum`; thread đang chờ I/O nhả GIL. Khác thật: thread nào nhận GIL tiếp do hệ điều hành quyết định (mô hình xếp cuối hàng), và có hiện tượng convoy (thread I/O phải đợi hết switchinterval mới có GIL). Như giả định 2, thời gian đáp ứng trung bình không đổi khi phục vụ mũ. Bản free-threaded không có GIL (đúng như `py_nogil`).
+9. Chi phí tạo thread (`spawn_cost`) là một lượng CPU cố định ở đầu request trên trạm CPU (GIL với `py_gil`, core với `py_nogil`), không nhân `cpu_scale`, chưa có số đo (xấp xỉ: thật ra thread chính gọi `Thread.start()`, và còn chi phí bộ nhớ stack, huỷ thread). Thread pool (`threads=N`, Tomcat) dùng lại thread nên không có chi phí này; virtual thread rẻ [3] nên giữ 0.
+10. Không mô hình: chi phí chuyển ngữ cảnh (cỡ micro giây so với lát cỡ mili giây; ảnh hưởng nhỏ hơn 0,1% thời gian CPU với CPU 1 ms, không có số đo chính thức nên thêm tham số chỉ là mức quét không căn cứ), chi phí tạo thread có số đo (#23), giới hạn số thread của hệ điều hành (`ulimit -u`, `threads-max`, bộ nhớ: hàng chục nghìn thread trở lên, ngoài tầm tải của ma trận nên tham số sẽ không đổi kết quả nào). Bun chưa chia thời gian khi số Worker vượt số core.
 
 ## Ca suy biến dùng để validation (`tests/test_runtimes.py`)
 
@@ -135,23 +146,40 @@ mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử
 | spring | `cpu_scale = 0.5`, I/O = 0, 2 thread, `cores=None` | M/M/2 với µ = 2 |
 | spring, loom | `cpu_scale = io_scale = 1` | giống hệt khi không truyền, cùng seed |
 | mq | 1 consumer, K = 3, I/O = 0 | M/M/1/K (P_block, L, U) |
+| py_nogil, py_gil, spring | `quantum = None` hoặc 1e9 (lớn hơn mọi nhu cầu) | giống hệt không truyền, cùng seed (kể cả `events`) |
+| node, loom | `cpu_cv2 = 1` | giống hệt không truyền, cùng seed |
+| (client) | `cpu_cv2 = 4`, 200000 mẫu | trung bình 1 (±2%), c² = 4 (±5%) |
+| node | I/O = 0, `cpu_cv2 = 4` | M/G/1 FCFS Pollaczek-Khinchine: W = E[S] + λE[S²]/(2(1 − ρ)) |
+| py_gil | I/O = 0, `cpu_cv2 = 4`, `quantum = 0,1` | M/G/1-PS: W = E[S]/(1 − ρ), U = ρ; và W nhỏ hơn FIFO cùng seed ít nhất 0,5 ms |
+| py_nogil | mỗi request một thread, 2 core, I/O = 0, `quantum = 0,25`, CPU Exp | M/M/2 (RR không đổi trung bình khi phục vụ mũ) |
+| py_gil | I/O = 0, `cpu_cv2 = 4`, `quantum = 0,3` so với FIFO | `u_cpu` bằng nhau (bảo toàn công việc), `latency_mean` khác nhau |
+| spring | `cores=None`, `quantum = 0,1` | giống hệt không truyền (trạm CPU vô hạn) |
+| py_nogil, py_gil | `spawn_cost = 0` | giống hệt không truyền, cùng seed |
+| py_gil | I/O = 0, `spawn_cost = 0,2`, CPU Exp | M/G/1 với phục vụ S + s: E[S+s] = E[S] + s, E[(S+s)²] = E[S²] + 2sE[S] + s²; U = λ(E[S] + s) |
+| py_nogil, py_gil, bun, spring, loom, node | `quantum`, `spawn_cost`, `cpu_cv2` sai | `ValueError` (giá trị ≤ 0, `spawn_cost > 0` với `threads=N`, bun) hoặc `TypeError` (runtime không có tham số) |
 
 ## Lệnh
 
 ```
-python manage.py runtime --runtime main --lam 0.9 --reps 3     # 5 hệ thống chính
+python manage.py runtime --runtime main --lam 0.9 --reps 3     # 5 hệ thống chính (mặc định đọc runtime_compare_v2.json)
 python manage.py runtime --runtime all --lam 0.9 --reps 3      # thêm 3 mốc so sánh
+python manage.py runtime --runtime all --lam 0.9 --cpu-cv2 10 --io-mean 200   # CPU biến thiên mạnh, I/O dài
 python manage.py runtime --runtime loom --lam 2 --launcher runner
-python manage.py matrix experiments/configs/runtime_compare.json
+python manage.py runtime --config experiments/configs/runtime_compare.json   # v1: không chia thời gian (tham chiếu)
+python manage.py matrix experiments/configs/runtime_compare_v2.json          # 640 lần chạy
+python manage.py matrix experiments/configs/spring_threads.json              # 90 lần: spring x threads x io_mean x lam
+python manage.py matrix experiments/configs/loom_pinning.json                # 120 lần: loom x p_pin x jdk x io_mean x lam
+python manage.py matrix experiments/configs/py_thread_cost.json              # 120 lần: py_* x spawn_cost x lam
 ```
 
 ## Việc còn lại
 
 - [ ] TV2, TV3: vẽ sơ đồ hàng đợi trên thành hình cho báo cáo Phase 1.
-- [ ] TV2: quét `p_pin` và `jdk` (biến thể pinning); quét `threads` để thấy khi nào thread pool là nút cổ chai (spring 200, py_* với pool 8: với I/O 50 ms, 8 thread chỉ chịu được khoảng 0,16 request/ms).
+- [ ] TV2: chạy `loom_pinning.json` (quét `p_pin` và `jdk`) và `spring_threads.json` (quét `threads`) để thấy khi nào thread pool là nút cổ chai (spring 200, py_* với pool 8: với I/O 50 ms, 8 thread chỉ chịu được khoảng 0,16 request/ms). Runner truyền factor tham số runtime cho mọi runtime trong file, nên các quét riêng một runtime nằm trong file cấu hình chỉ chứa runtime đó.
+- [ ] TV2: chạy `py_thread_cost.json` (quét `spawn_cost`); số đo chi phí tạo thread thật để `bench/` (vấn đề #23).
 - [ ] TV3: quét `threads` của bun (1, 2, 4, 8) để thấy tác động khi số thread vượt số core.
 - [ ] TV2, TV3: điền `cpu_scale`, `io_scale`, `pool_size` từ số đo hệ thống thật (phần A, `bench/`); trước khi có số đo, giữ bằng 1.0 và ghi rõ trong báo cáo.
-- [ ] TV4: chốt mức factor và số lần lặp của `runtime_compare.json` trước khi chạy thí nghiệm chính.
+- [ ] TV4: chốt mức factor và số lần lặp của `runtime_compare_v2.json` (và ba file nhỏ) trước khi chạy thí nghiệm chính; `runtime_compare.json` (v1) giữ làm tham chiếu không chia thời gian. Chưa chạy ma trận nào của v2.
 
 ## Nguồn
 
@@ -165,3 +193,6 @@ python manage.py matrix experiments/configs/runtime_compare.json
 8. Bun, Workers: https://bun.sh/docs/api/workers
 9. Python support for free threading: https://docs.python.org/3/howto/free-threading-python.html
 10. Python, `http.server.ThreadingHTTPServer` và `socketserver.ThreadingMixIn` (mỗi request một thread): https://docs.python.org/3/library/http.server.html ; https://docs.python.org/3/library/socketserver.html
+11. Python, `sys.setswitchinterval` ("the ideal duration of the timeslices allocated to concurrently running Python threads"): https://docs.python.org/3/library/sys.html#sys.setswitchinterval ; What's New In Python 3.2 (GIL mới, mặc định 5 ms): https://docs.python.org/3/whatsnew/3.2.html ; CPython `Python/ceval_gil.c` (`DEFAULT_INTERVAL 5000`): https://github.com/python/cpython/blob/v3.12.3/Python/ceval_gil.c#L215
+12. Linux, `kernel/sched/fair.c` (`sysctl_sched_base_slice`, `get_update_sysctl_factor`): https://github.com/torvalds/linux/blob/v6.12/kernel/sched/fair.c ; tài liệu khái niệm EEVDF (không ghi con số mặc định): https://docs.kernel.org/scheduler/sched-eevdf.html
+13. Node.js, Don't Block the Event Loop: "While a thread is blocked working on behalf of one client, it cannot handle requests from any other clients": https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop (cũng là [5])

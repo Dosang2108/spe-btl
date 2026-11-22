@@ -36,7 +36,7 @@ Yêu cầu lấy từ đề `hk261_BKsyspeEvsim.pdf` (mục 2, 4, 5.1, 6) và th
      hk261_spe_BKsyspeEvsim (1)\hk261_spe_BKsyspeEvsim\bkitevsim\...
      spe-btl\                     <- repo này
    ```
-   Cách đặt một cấp `hk261_spe_BKsyspeEvsim\bkitevsim\...` cạnh `spe-btl\` cũng được tự nhận. Nếu để chỗ khác, đặt biến môi trường `BKITEVSIM_PATH` trỏ tới thư mục chứa folder `bkitevsim`. **Không chép mã nguồn bkitevsim vào repo** (giấy phép chỉ cho dùng để học CO3007) và **không sửa thẳng code gốc của thầy**; nếu cần vá thì đặt trong `sim/patches/` (thầy đã cho phép sửa lỗi bộ mô phỏng, xem `sim/BUGS.md`).
+   Cách đặt một cấp `hk261_spe_BKsyspeEvsim\bkitevsim\...` cạnh `spe-btl\` cũng được tự nhận. Nếu để chỗ khác, đặt biến môi trường `BKITEVSIM_PATH` trỏ tới thư mục chứa folder `bkitevsim`. **Không chép mã nguồn bkitevsim vào repo** (giấy phép chỉ cho dùng để học CO3007) và **không sửa thẳng code gốc của thầy**; nếu cần vá thì đặt trong `sim/patches/` (thầy đã cho phép sửa lỗi bộ mô phỏng, xem `sim/BUGS.md`). Chỉ vá khi code gốc làm kết quả mô phỏng sai mà không né được; mọi vấn đề khác giải quyết bằng kiến trúc của nhóm.
 3. Kiểm tra:
    ```
    cd D:\Subject\dghn\spe-btl
@@ -53,7 +53,7 @@ Yêu cầu lấy từ đề `hk261_BKsyspeEvsim.pdf` (mục 2, 4, 5.1, 6) và th
 | `python manage.py samples` | Chạy 3 demo gốc của thầy. **Cả nhóm chạy và đọc trace trước** |
 | `python manage.py test` | **Toàn bộ test** (verification + validation) bằng một lệnh |
 | `python manage.py verify` | Test lớp non-blocking, lỗi bkitevsim, mô hình runtime (bỏ validation 6 hàng đợi và mạng) |
-| `python manage.py runtime --runtime main --lam 0.9` | Client open-loop + mô hình 5 hệ thống chính: asyncio, node, bun, py_nogil, loom (`--runtime all` thêm 3 mốc: node_cluster, py_gil, spring). Workload và tham số runtime mặc định lấy từ `experiments/configs/runtime_compare.json`; cờ dòng lệnh ghi đè; `--config none` dùng mặc định của `registry.py` |
+| `python manage.py runtime --runtime main --lam 0.9` | Client open-loop + mô hình 5 hệ thống chính: asyncio, node, bun, py_nogil, loom (`--runtime all` thêm 3 mốc: node_cluster, py_gil, spring). Workload và tham số runtime mặc định lấy từ `experiments/configs/runtime_compare_v2.json` (bật chia thời gian của kernel thread; `--config experiments/configs/runtime_compare.json` là v1 không chia thời gian); cờ dòng lệnh ghi đè (kể cả `--cpu-cv2`); `--config none` dùng mặc định của `registry.py` |
 | `python manage.py queue --model mmck --lam 3 --mu 1 --c 4 --K 8` | 6 mô hình hàng đợi so với giải tích (kiểm chứng công cụ DES) |
 | `python manage.py network` | Mạng Jackson so với giải tích |
 | `python manage.py channel --lam 0.4 --K 3` | Blocking vs non-blocking |
@@ -103,7 +103,8 @@ Mỗi folder có `README.md` gồm: những gì đã có, checklist việc cần
 
 ## Trạng thái hiện tại
 
-- Mô hình DES đã chia theo ba cách tiếp cận của thầy: `event_loop.py` (asyncio, Node.js, cluster), `kernel_thread.py` (Bun nhiều Worker, Python bỏ GIL / có GIL, Spring tắt virtual thread), `virtual_thread.py` (Spring Loom). Toàn bộ `python manage.py test` đạt 54/54 trên Python 3.12.3 có GIL (Linux) ngày 22/11 (khoảng 90 giây); chưa chạy trên bản free-threaded.
-- Đã có: 6 mô hình một hàng đợi (kiểm chứng công cụ DES), mạng Jackson, lớp non-blocking, mô hình 5 hệ thống chính và 3 mốc so sánh, client open-loop chạy được bằng `asyncio.run`, `asyncio.Runner` và custom event loop với kết quả giống hệt nhau, cấu hình `experiments/configs/runtime_compare.json`.
+- Mô hình DES đã chia theo ba cách tiếp cận của thầy: `event_loop.py` (asyncio, Node.js, cluster), `kernel_thread.py` (Bun nhiều Worker, Python bỏ GIL / có GIL, Spring tắt virtual thread), `virtual_thread.py` (Spring Loom). Toàn bộ `python manage.py test` đạt 66/66 (gồm 12 test mới của #9) trên Python 3.12.3 có GIL (Linux) ngày 22/11 (khoảng 110 giây); chưa chạy trên bản free-threaded.
+- Đã có: 6 mô hình một hàng đợi (kiểm chứng công cụ DES), mạng Jackson, lớp non-blocking, mô hình 5 hệ thống chính và 3 mốc so sánh, client open-loop chạy được bằng `asyncio.run`, `asyncio.Runner` và custom event loop với kết quả giống hệt nhau, cấu hình `experiments/configs/runtime_compare.json` (v1, không chia thời gian).
+- Vấn đề #9 (các mô hình trùng nhau từng chữ số): đã thêm chia thời gian `quantum` cho kernel thread, `spawn_cost`, factor `cpu_cv2`, cấu hình `runtime_compare_v2.json` và ba ma trận nhỏ `spring_threads.json`, `loom_pinning.json`, `py_thread_cost.json`. **Chưa chạy ma trận nào của v2.**
 - **Chưa chạy lại `runtime_compare.json` với cấu hình hiện tại.** Hai lần chạy trước trong `results/raw/` đã bị loại, lý do ở `results/EXCLUDED.md`.
 - Còn thiếu: toàn bộ phần A (`bench/`, mới có quy trình), tài liệu 10 bước cho Phase 1, sơ đồ hàng đợi dạng hình, hiệu chỉnh `cpu_scale` / `io_scale` từ số đo thật, phân tích và báo cáo PDF. Chi tiết trong từng `README.md`.

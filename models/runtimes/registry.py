@@ -15,6 +15,10 @@ Thêm:
 
 Tham số truyền thêm (vd threads=3, cores=None) GHI ĐÈ mặc định; tên tham số sai sẽ ném TypeError
 (không có tham số nào bị bỏ qua âm thầm).
+quantum (py_*, spring): chia thời gian của kernel thread; mặc định ở đây là None (FIFO), bật trong
+experiments/configs/runtime_compare_v2.json. spawn_cost (py_*, mỗi request một thread): mặc định 0.
+loom, node, asyncio, node_cluster, bun, mq không có quantum (không chia thời gian), truyền vào sẽ ném TypeError
+(bun: ValueError).
 """
 from __future__ import annotations
 

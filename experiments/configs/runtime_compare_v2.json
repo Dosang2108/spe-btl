@@ -1,0 +1,110 @@
+{
+  "name": "runtime_compare_v2",
+  "description": "Như runtime_compare (cùng 8 runtime, workload, pool DB, timeout, 4 core, cpu_scale = io_scale = 1) nhưng thêm (1) chia thời gian của kernel thread (round-robin, vấn đề #9): py_gil quantum 5 ms (GIL nhả theo sys.getswitchinterval() = 0.005 s), py_nogil và spring quantum 2.25 ms (lát mặc định của EEVDF Linux 6.6-6.12 với 4 core: 0.75 ms x (1 + log2 4)); loom (JEP 444: không time sharing), node, asyncio, node_cluster, bun (event loop chạy tới khi xong) giữ FIFO; (2) factor io_mean 50 / 200 ms để lộ trần 200 thread Tomcat (50 ms là mức của v1, 200 ms là mức quét không có số đo); (3) factor cpu_cv2 1 / 10: hệ số biến thiên bình phương của CPU, 1 = Exp như cũ, 10 = H2 cân bằng trung bình (khoảng 5% request nặng, trung bình khoảng 10.5 ms), không có số đo nên là mức quét, để lộ khác biệt giữa chia thời gian và chạy tới khi xong (với CPU mũ, chia thời gian gần như không đổi trung bình). Mức lam 0.5 / 0.9 / 2.0 / 3.5 giữ như v1; lam 3.5 là mức duy nhất làm lộ head-of-line blocking của loom trên 4 core (có thể cân nhắc thêm 3.0 thay vì bớt mức). Giá trị io_mean, cpu_cv2 trong fixed là mặc định cho CLI (manage.py runtime); factor ghi đè khi chạy ma trận. Nguồn của các giá trị: py_gil quantum 5 ms = giá trị mặc định của sys.getswitchinterval() (What's New In Python 3.2: 'It currently defaults to 5 milliseconds'; CPython Python/ceval_gil.c, DEFAULT_INTERVAL 5000 micro giây); py_nogil và spring quantum 2.25 ms = base slice 0.75 ms x (1 + ilog2(4 core)) của EEVDF trong kernel/sched/fair.c (Linux 6.6-6.12; từ 6.18 là 0.70 ms, tức 2.1 ms); loom (JEP 444: scheduler không time sharing) và các event loop (Node.js: callback chạy tới khi xong) không có quantum. Mọi cpu_scale, io_scale để 1.0: kết quả chỉ so sánh CẤU TRÚC hàng đợi. Đây là cấu hình đề xuất, TV4 chốt mức factor và số lần lặp trước khi chạy thí nghiệm chính (#10); chưa chạy ma trận này. CÙNG bộ seed cho mọi tổ hợp (CRN). Đơn vị ms, lam là request/ms. Số lần chạy: 8 x 4 x 2 x 2 x 5 = 640.",
+  "scenario": "runtime",
+  "fixed": {
+    "cpu_mean": 1.0,
+    "cpu_cv2": 1.0,
+    "post_frac": 0.2,
+    "io_mean": 50.0,
+    "p_fs": 0.05,
+    "p_db": 0.2,
+    "timeout": 1000.0,
+    "calls": 1,
+    "mech": "gather",
+    "launcher": "run",
+    "horizon": 5000,
+    "warmup": 500,
+    "runtime_params": {
+      "asyncio": {
+        "workers": 1,
+        "pool_size": 8,
+        "io_pool": 50
+      },
+      "node": {
+        "workers": 1,
+        "pool_size": 4,
+        "io_pool": 50
+      },
+      "node_cluster": {
+        "workers": 4,
+        "cores": 4,
+        "pool_size": 4,
+        "dispatch": "rr",
+        "io_pool": 12
+      },
+      "bun": {
+        "mode": "loop",
+        "threads": 4,
+        "cores": 4,
+        "pool_size": 16,
+        "dispatch": "rr",
+        "cpu_scale": 1.0,
+        "io_scale": 1.0,
+        "io_pool": 50
+      },
+      "py_nogil": {
+        "mode": "blocking",
+        "threads": null,
+        "cores": 4,
+        "gil": false,
+        "io_pool": 50,
+        "quantum": 2.25
+      },
+      "py_gil": {
+        "mode": "blocking",
+        "threads": null,
+        "cores": 4,
+        "gil": true,
+        "io_pool": 50,
+        "quantum": 5.0
+      },
+      "spring": {
+        "threads": 200,
+        "cores": 4,
+        "db_pool": 50,
+        "db_timeout": 30000.0,
+        "cpu_scale": 1.0,
+        "io_scale": 1.0,
+        "quantum": 2.25
+      },
+      "loom": {
+        "cores": 4,
+        "db_pool": 50,
+        "db_timeout": 30000.0,
+        "p_pin": 0.0,
+        "jdk": 21,
+        "cpu_scale": 1.0,
+        "io_scale": 1.0
+      }
+    }
+  },
+  "factors": {
+    "runtime": [
+      "asyncio",
+      "node",
+      "bun",
+      "py_nogil",
+      "loom",
+      "node_cluster",
+      "py_gil",
+      "spring"
+    ],
+    "lam": [
+      0.5,
+      0.9,
+      2.0,
+      3.5
+    ],
+    "io_mean": [
+      50.0,
+      200.0
+    ],
+    "cpu_cv2": [
+      1.0,
+      10.0
+    ]
+  },
+  "replications": 5,
+  "seed0": 1
+}

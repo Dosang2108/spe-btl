@@ -3,11 +3,16 @@
 Đơn vị thời gian: ms. Nguồn của từng giả định ghi trong models/runtimes/README.md (mục "Giả định").
 
     REQ -> mỗi request một virtual thread (không giới hạn số lượng, chỉ giới hạn K của Tomcat)
-           CPU chạy trên carrier (kernel thread, c = cores, FIFO); chờ I/O KHÔNG giữ carrier
-           (virtual thread unmount khỏi carrier)
+           CPU chạy trên carrier (kernel thread, c = cores, FIFO, KHÔNG chia thời gian); chờ I/O KHÔNG
+           giữ carrier (virtual thread unmount khỏi carrier)
+    Không chia thời gian (không có tham số quantum): JEP 444 viết "The scheduler does not currently implement
+           time sharing for virtual threads" và scheduler là "a work-stealing ForkJoinPool that operates in
+           FIFO mode". Virtual thread đã mount chạy tới khi xong lượt CPU (hoặc tới khi tự unmount vì I/O).
+           Đây là khác biệt so với SpringPlatformThreads (kernel thread bị OS chia thời gian).
            Hikari db_pool vẫn giới hạn số request đang dùng DB (I/O "db"); "http" chỉ chờ
     Pinning (tham số): với xác suất p_pin, I/O nằm trong khối synchronized nên virtual thread GIỮ
-           carrier suốt từ lúc bắt đầu tới lúc xong (kể cả lúc chờ kết nối Hikari). Chỉ áp dụng khi
+           carrier suốt từ lúc bắt đầu tới lúc xong (kể cả lúc chờ kết nối Hikari; carrier bị giữ thì
+           không bị preempt). Chỉ áp dụng khi
            jdk < 24 (JEP 491 bỏ pinning do synchronized từ JDK 24).
     I/O "fs": theo JEP 444, JDK bù bằng cách tạm tăng số carrier, nên mô hình coi như không giữ carrier.
 

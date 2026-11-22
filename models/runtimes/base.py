@@ -40,14 +40,37 @@ class RuntimeServer(NBProcess):
         self.groups.setdefault(group, []).append(res)
         return res
 
-    async def hold(self, res: SimResource | None, dt: float) -> None:
-        """Chiếm `res` trong dt ms (FIFO). res=None là trạm trễ M/M/inf: chỉ tốn thời gian."""
+    async def hold(self, res: SimResource | None, dt: float, quantum: float | None = None) -> None:
+        """Chiếm `res` trong dt ms.
+
+        quantum=None: FIFO, chạy tới khi xong (như cũ).
+        quantum=q > 0: round-robin lượng tử q ms (chia thời gian): chạy tối đa q ms, rồi trả server và xếp
+        CUỐI hàng chờ; nếu không ai chờ thì lấy lại ngay (chạy tiếp, không mất thời gian mô phỏng).
+        res=None là trạm trễ M/M/inf: chỉ tốn thời gian, quantum không có tác dụng.
+        """
         if dt <= 0:
             return
         if res is None:
             await self.sleep(dt)
-        else:
+            return
+        if quantum is None:
             await res.use(dt)
+            return
+        rem = dt
+        await res.acquire()
+        held = True
+        try:
+            while rem > quantum:
+                await self.sleep(quantum)
+                rem -= quantum
+                res.release()          # có người chờ: chuyển thẳng server cho người đầu hàng
+                held = False
+                await res.acquire()    # xếp cuối hàng; không ai chờ thì lấy lại ngay, không nhường
+                held = True
+            await self.sleep(rem)
+        finally:
+            if held:
+                res.release()
 
     # ---- nhận request ----
     def on_message(self, ev) -> bool:

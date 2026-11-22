@@ -3,7 +3,7 @@
 Đơn vị thời gian: ms. Nguồn của từng giả định ghi trong models/runtimes/README.md (mục "Giả định").
 
 Một worker (một process có MỘT event loop chạy toàn bộ code ứng dụng):
-    REQ -> [event loop: 1 server, FIFO]  chạy callback / coroutine xử lý request (cpu_pre)
+    REQ -> [event loop: 1 server, FIFO, chạy tới khi xong]  chạy callback / coroutine xử lý request (cpu_pre)
         -> I/O mạng "db", "http" (socket): trạm trễ M/M/inf, event loop KHÔNG bị chặn
            (io_pool=N giới hạn số lời gọi DB đồng thời, ví dụ pool của driver; mặc định None = vô hạn)
         -> I/O "fs" (file, crypto, dns.lookup): thread pool phụ, M/M/c với c = pool_size
@@ -11,6 +11,11 @@ Một worker (một process có MỘT event loop chạy toàn bộ code ứng d�
            Python asyncio: default executor (loop.run_in_executor, asyncio.to_thread), mặc định
            min(32, số CPU + 4) = 8 với máy 4 core.
         -> [event loop: 1 server, FIFO]  chạy callback hoàn tất (cpu_post), trả response
+
+Không chia thời gian (không có tham số quantum): một callback chạy tới khi xong, request khác phải chờ
+(Node.js, "Don't Block the Event Loop": "While a thread is blocked working on behalf of one client, it cannot
+handle requests from any other clients"). Nên request nặng CPU gây head-of-line blocking; kernel thread
+(kernel_thread.py, quantum) thì không.
 
 Node.js cluster: `workers` process song song, mỗi process có event loop và libuv pool riêng. Request
 được chia theo `dispatch`: "rr" (round-robin, cách mặc định của primary trừ trên Windows) hoặc "random".

@@ -22,7 +22,7 @@ Người phụ trách theo bảng vai trò của kế hoạch: TV1 bộ mô ph�
 | Multi kernel thread: Bun, nhiều Worker, mỗi Worker một event loop, chia chung core | `models/runtimes/kernel_thread.py` | TV3 | có + test (1 thread trùng Node.js, 1 core như M/M/1, N×M/M/1); tham số tốc độ chưa có số đo |
 | Event loop: Python asyncio, Node.js 1 process, Node.js cluster | `models/runtimes/event_loop.py` | TV3 | có + test M/M/1, M/M/4 libuv, M/M/8 executor asyncio, N×M/M/1 |
 | Event queue, buffer tin nhắn sức chứa K (ca kiểm chứng) | `sim/nbloop.py`, `models/runtimes/message_queue.py` | TV1 | có + test M/M/1/K |
-| So sánh 5 hệ thống chính và 3 mốc trên cùng workload và seed | `experiments/configs/runtime_compare.json`, `results/raw/runtime_compare__*` | TV2, TV3, TV4 | có cấu hình khởi đầu và log thô; TV4 chưa chốt mức factor |
+| So sánh 5 hệ thống chính và 3 mốc trên cùng workload và seed | `experiments/configs/runtime_compare.json` (v1, không chia thời gian), `experiments/configs/runtime_compare_v2.json` (chia thời gian kernel thread, factor `io_mean`, `cpu_cv2`), `results/raw/runtime_compare__*` | TV2, TV3, TV4 | có cấu hình khởi đầu và log thô (v1); v2 chưa chạy; TV4 chưa chốt mức factor |
 | Multi-thread: mỗi luồng xử lý một thread (diễn đàn 12/11) | mô hình: `KernelThreadRuntime` (py_nogil, py_gil), `SpringPlatformThreads` | TV2 | mô hình hàng đợi có; thí nghiệm thread thật dưới GIL / không GIL **chưa làm** |
 | Event-driven với callback (diễn đàn 12/11) | mô hình: `EventLoopRuntime` | TV3 | mô hình hàng đợi có; cơ chế callback thuần ở client **chưa làm** |
 | Event loop pub/sub với socket `send()`/`recv()` (diễn đàn 12/11) | – | TV3 | **chưa làm** |

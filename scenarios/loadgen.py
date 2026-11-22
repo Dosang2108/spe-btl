@@ -5,7 +5,9 @@ không chờ request trước xong mới sinh request sau (open-loop), nên tả
 
 Mỗi request gốc gọi `calls` lời gọi con tới server. Mỗi lời gọi con mang nhu cầu tài nguyên do CLIENT lấy
 mẫu (cùng seed => cùng workload cho mọi runtime, chỉ mô hình server khác):
-    cpu   ~ Exp(trung bình cpu_mean ms), chia cpu_pre = (1 - post_frac) * cpu, cpu_post = post_frac * cpu
+    cpu   ~ Exp(trung bình cpu_mean ms) khi cpu_cv2 = 1; cpu_cv2 > 1: hyperexponential H2 "cân bằng trung bình"
+          (cùng trung bình cpu_mean, hệ số biến thiên bình phương = cpu_cv2; xem _h2_params);
+          chia cpu_pre = (1 - post_frac) * cpu, cpu_post = post_frac * cpu
     io    ~ Exp(trung bình io_mean ms); io_mean = 0 nghĩa là không có I/O
     io_kind = "fs" (file, crypto) với xác suất p_fs; còn lại là I/O mạng:
               "db" (truy vấn DB, đi qua pool kết nối) với xác suất p_db, ngược lại "http" (gọi dịch vụ khác)
@@ -28,8 +30,11 @@ Ví dụ:
     python manage.py runtime --runtime node --lam 0.5
     python manage.py runtime --runtime main --lam 0.9 --reps 3   (5 hệ thống chính)
     python manage.py runtime --runtime all --lam 0.9 --reps 3    (thêm 3 mốc so sánh)
-    Mặc định lấy workload và tham số runtime từ experiments/configs/runtime_compare.json (--config),
-    nên chạy tay cho cùng cấu hình với thí nghiệm; cờ gõ trên dòng lệnh được ưu tiên.
+    Mặc định lấy workload và tham số runtime từ experiments/configs/runtime_compare_v2.json (--config),
+    nên chạy tay cho cùng cấu hình với thí nghiệm; cờ gõ trên dòng lệnh được ưu tiên. File v2 bật chia
+    thời gian của kernel thread (py_*, spring); runtime_compare.json (v1) giữ làm tham chiếu không chia thời gian:
+    --config experiments/configs/runtime_compare.json
+    --cpu-cv2 10: CPU biến thiên mạnh (H2), nơi chia thời gian khác chạy tới khi xong (xem models/runtimes/README.md).
     --config none: bỏ file cấu hình, dùng mặc định trong registry.py.
 """
 from __future__ import annotations
@@ -37,6 +42,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import os
 import sys
 
@@ -51,6 +57,21 @@ CLIENT, SERVER = 1, 2
 _PRIORITY = {"timeout": 0, "reject": 1, "error": 2}
 
 
+def _h2_params(mean: float, cv2: float) -> tuple[float, float, float]:
+    """H2 "cân bằng trung bình" (balanced means) với trung bình `mean` và hệ số biến thiên bình phương cv2 > 1.
+
+    r = sqrt((cv2 - 1) / (cv2 + 1)), p1 = (1 + r) / 2, p2 = 1 - p1;
+    nhánh 1 (xác suất p1): Exp trung bình m1 = mean / (2 p1); nhánh 2: Exp trung bình m2 = mean / (2 p2).
+    Kiểm tra: E[S] = p1 m1 + p2 m2 = mean; E[S^2] = 2 p1 m1^2 + 2 p2 m2^2 = mean^2 / (2 p1 p2)
+    = mean^2 (1 + cv2), nên cv2 = E[S^2] / E[S]^2 - 1 đúng bằng tham số (p1 p2 = (1 - r^2) / 4 = 1 / (2 (cv2 + 1))).
+    Dạng chuẩn trong sách hàng đợi (vd Bolch và cộng sự, Queueing Networks and Markov Chains). Giá trị cv2
+    không có số đo: chỉ là factor quét.
+    """
+    r = math.sqrt((cv2 - 1.0) / (cv2 + 1.0))
+    p1 = 0.5 * (1.0 + r)
+    return p1, mean / (2.0 * p1), mean / (2.0 * (1.0 - p1))
+
+
 class CallFailed(Exception):
     def __init__(self, status: str):
         super().__init__(status)
@@ -60,7 +81,7 @@ class CallFailed(Exception):
 class LoadClient(NBProcess):
     def __init__(self, lam: float, cpu_mean: float, io_mean: float, p_fs: float, p_db: float,
                  post_frac: float, timeout: float | None, calls: int, mech: str, streams: Streams,
-                 warmup: float):
+                 warmup: float, cpu_cv2: float = 1.0):
         super().__init__(CLIENT, name="client")
         if lam <= 0:
             raise ValueError("lam phải > 0")
@@ -74,6 +95,10 @@ class LoadClient(NBProcess):
             raise ValueError(f"mech phải thuộc {MECHS}")
         if mech == "taskgroup" and not hasattr(asyncio, "TaskGroup"):
             raise RuntimeError("taskgroup cần Python >= 3.11")
+        if cpu_cv2 < 1.0:
+            raise ValueError("cpu_cv2 phải >= 1 (1 = Exp; < 1 chưa hỗ trợ)")
+        self.cpu_cv2 = cpu_cv2
+        self._h2 = _h2_params(cpu_mean, cpu_cv2) if cpu_cv2 > 1.0 else None
         self.lam, self.cpu_mean, self.io_mean = lam, cpu_mean, io_mean
         self.p_fs, self.p_db, self.post_frac, self.timeout = p_fs, p_db, post_frac, timeout
         self.calls, self.mech, self.rs, self.warmup = calls, mech, streams, warmup
@@ -107,7 +132,14 @@ class LoadClient(NBProcess):
         return False
 
     def _demand(self) -> dict:
-        cpu = self.rs.expo("cpu", 1.0 / self.cpu_mean) if self.cpu_mean > 0 else 0.0
+        if self.cpu_mean <= 0:
+            cpu = 0.0
+        elif self.cpu_cv2 == 1.0:
+            cpu = self.rs.expo("cpu", 1.0 / self.cpu_mean)              # như cũ, không rút thêm số
+        else:
+            p1, m1, m2 = self._h2
+            m = m1 if self.rs.uniform("cpu_branch") < p1 else m2         # luồng riêng, chỉ dùng khi cpu_cv2 > 1
+            cpu = self.rs.expo("cpu", 1.0 / m)                           # vẫn đúng 1 số của luồng "cpu" mỗi lời gọi
         io = self.rs.expo("io", 1.0 / self.io_mean) if self.io_mean > 0 else 0.0
         u_fs, u_db = self.rs.uniform("io_kind"), self.rs.uniform("io_db")  # luôn rút cả hai: giữ CRN
         kind = "fs" if u_fs < self.p_fs else ("db" if u_db < self.p_db else "http")
@@ -197,15 +229,18 @@ def _statuses(exc: BaseException) -> list[str]:
 def run(runtime: str = "node", lam: float = 0.5, cpu_mean: float = 1.0, io_mean: float = 10.0,
         p_fs: float = 0.0, p_db: float = 1.0, post_frac: float = 0.0, timeout: float | None = None,
         calls: int = 1, mech: str = "gather", horizon: float = 5000.0, warmup: float = 500.0,
-        seed: int = 1, launcher: str = "run", runtime_params: dict | None = None, **params) -> dict:
+        seed: int = 1, launcher: str = "run", runtime_params: dict | None = None,
+        cpu_cv2: float = 1.0, **params) -> dict:
     """Chạy một lần: client open-loop + một mô hình runtime. Trả dict metric (một dòng CSV).
 
     runtime_params: {tên runtime: {tham số}} cho file cấu hình chung nhiều runtime;
-    **params: tham số runtime ghi đè trực tiếp (vd threads=3, cores=None).
+    cpu_cv2: hệ số biến thiên bình phương của nhu cầu CPU (workload): 1 = Exp như cũ, > 1 = H2 cân bằng.
+    **params: tham số runtime ghi đè trực tiếp (vd threads=3, cores=None, quantum=2.25).
     """
     rs = Streams(seed)
     loop = NBEventLoop(end_time=horizon)  # bucket_width = bk.safe_bucket_width(horizon) (lỗi B1)
-    client = LoadClient(lam, cpu_mean, io_mean, p_fs, p_db, post_frac, timeout, calls, mech, rs, warmup)
+    client = LoadClient(lam, cpu_mean, io_mean, p_fs, p_db, post_frac, timeout, calls, mech, rs, warmup,
+                        cpu_cv2=cpu_cv2)
     rt_params = {**(runtime_params or {}).get(runtime, {}), **params}
     server = make_runtime(runtime, SERVER, rs, warmup, **rt_params)
     loop.add(client, server)
@@ -237,9 +272,9 @@ def run(runtime: str = "node", lam: float = 0.5, cpu_mean: float = 1.0, io_mean:
 
 
 DEFAULT_CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                              "experiments", "configs", "runtime_compare.json")
+                              "experiments", "configs", "runtime_compare_v2.json")
 # khoá trong "fixed" của file cấu hình -> tên tham số dòng lệnh (dest của argparse)
-CONFIG_KEYS = ("cpu_mean", "post_frac", "io_mean", "p_fs", "p_db", "timeout", "calls", "mech", "launcher",
+CONFIG_KEYS = ("cpu_mean", "cpu_cv2", "post_frac", "io_mean", "p_fs", "p_db", "timeout", "calls", "mech", "launcher",
                "horizon", "warmup")
 
 
@@ -248,6 +283,8 @@ def main(argv=None) -> None:
     p.add_argument("--runtime", default="all", help=f"một trong {list(RUNTIMES)}; main (= {COMPARED}); all (= main + {BASELINES})")
     p.add_argument("--lam", type=float, default=0.5, help="request/ms")
     p.add_argument("--cpu-mean", type=float, default=1.0, help="ms")
+    p.add_argument("--cpu-cv2", type=float, default=1.0,
+                   help="hệ số biến thiên bình phương của CPU; 1 = mũ, > 1 = H2")
     p.add_argument("--io-mean", type=float, default=10.0, help="ms")
     p.add_argument("--p-fs", type=float, default=0.1)
     p.add_argument("--p-db", type=float, default=1.0, help="phần I/O mạng là truy vấn DB (còn lại là HTTP)")
@@ -271,7 +308,7 @@ def main(argv=None) -> None:
         # giá trị trong file thành mặc định mới; cờ gõ trên dòng lệnh vẫn ghi đè
         p.set_defaults(**{k: fixed[k] for k in CONFIG_KEYS if k in fixed})
         a = p.parse_args(argv)
-        print(f"cấu hình: {os.path.relpath(a.config)} (io_mean={a.io_mean}, p_fs={a.p_fs}, p_db={a.p_db}, "
+        print(f"cấu hình: {os.path.relpath(a.config)} (io_mean={a.io_mean}, cpu_cv2={a.cpu_cv2}, p_fs={a.p_fs}, p_db={a.p_db}, "
               f"horizon={a.horizon}, warmup={a.warmup})")
     if a.mech == "taskgroup" and not hasattr(asyncio, "TaskGroup"):
         sys.exit(f"taskgroup cần Python >= 3.11 (đang chạy {sys.version.split()[0]})")
@@ -280,7 +317,8 @@ def main(argv=None) -> None:
     print(f"{'runtime':<14}" + "".join(f"{c:>16}" for c in cols))
     for name in names:
         runs = [run(name, a.lam, a.cpu_mean, a.io_mean, a.p_fs, a.p_db, a.post_frac, a.timeout, a.calls,
-                    a.mech, a.horizon, a.warmup, a.seed + i, a.launcher, runtime_params=runtime_params)
+                    a.mech, a.horizon, a.warmup, a.seed + i, a.launcher, runtime_params=runtime_params,
+                    cpu_cv2=a.cpu_cv2)
                 for i in range(a.reps)]
         cells = []
         for c in cols:

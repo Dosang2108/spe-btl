@@ -1,0 +1,51 @@
+{
+  "name": "spring_threads",
+  "description": "Quét số thread của Tomcat cho spring (Spring tắt virtual thread), vấn đề #9. Runner truyền factor tham số runtime cho MỌI runtime trong file, nên file này chỉ chứa spring. threads: 200 là maxThreads mặc định của Tomcat (nguồn [1] trong models/runtimes/README.md); 50 và 400 là mức quét, KHÔNG phải số đo. io_mean 50 ms là mức của v1, 200 ms là mức quét. lam 0.9 / 2.0 / 3.5 là các mức của v1 và v2. Kỳ vọng định tính: trần thông lượng của trạm thread xấp xỉ threads / (E[cpu] + E[io]) request/ms. Tham chiếu loom: lấy từ runtime_compare_v2 cùng seed, cùng io_mean, lam, cpu_cv2 = 1 (không đưa loom vào file vì threads truyền cho loom gây TypeError). Phần fixed chép từ runtime_compare_v2 (spring quantum 2.25 ms = lát EEVDF với 4 core, có nguồn; cpu_cv2 = 1). Đơn vị ms, lam là request/ms. CÙNG bộ seed cho mọi tổ hợp (CRN), nên so được với runtime_compare_v2 theo (runtime, lam, io_mean, cpu_cv2, seed); khi io_mean và cpu_cv2 nằm trong fixed thì cột tương ứng không có trong CSV, phải điền từ fixed (có trong .meta.json). Số lần chạy: 1 x 3 x 2 x 3 x 5 = 90.",
+  "scenario": "runtime",
+  "fixed": {
+    "cpu_mean": 1.0,
+    "cpu_cv2": 1.0,
+    "post_frac": 0.2,
+    "io_mean": 50.0,
+    "p_fs": 0.05,
+    "p_db": 0.2,
+    "timeout": 1000.0,
+    "calls": 1,
+    "mech": "gather",
+    "launcher": "run",
+    "horizon": 5000,
+    "warmup": 500,
+    "runtime_params": {
+      "spring": {
+        "threads": 200,
+        "cores": 4,
+        "db_pool": 50,
+        "db_timeout": 30000.0,
+        "cpu_scale": 1.0,
+        "io_scale": 1.0,
+        "quantum": 2.25
+      }
+    }
+  },
+  "factors": {
+    "runtime": [
+      "spring"
+    ],
+    "threads": [
+      50,
+      200,
+      400
+    ],
+    "io_mean": [
+      50.0,
+      200.0
+    ],
+    "lam": [
+      0.9,
+      2.0,
+      3.5
+    ]
+  },
+  "replications": 5,
+  "seed0": 1
+}
