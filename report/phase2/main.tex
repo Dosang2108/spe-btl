@@ -221,261 +221,252 @@
 \pagenumbering{arabic}
 
 % =============================================================================
-\section*{Cách đọc báo cáo}
-\addcontentsline{toc}{section}{Cách đọc báo cáo}
+\section{Giới thiệu}\label{sec:gioithieu}
 % =============================================================================
-Bảng dưới đây cho biết mỗi thành phần mà mục 6.2 của đề yêu cầu nằm ở đâu
-trong báo cáo, để người chấm chéo ở Phase 3 tra nhanh.
-
-\begin{table}[H]
-\centering
-\caption{Đối chiếu yêu cầu mục 6.2 với các phần của báo cáo}
-\label{tab:doi-chieu-62}
-\begin{tabularx}{\linewidth}{@{}P{5.2cm}LP{2.6cm}@{}}
-\toprule
-\rowcolor{cHead}\textbf{Yêu cầu của đề (6.2)} & \textbf{Phần trong báo cáo} & \textbf{Trạng thái} \\
-\midrule
-Bài nộp Phase 1             & Mục~\ref{sec:phase1} (tóm tắt) + file PDF Phase 1 đính kèm trong zip & có \\
-Sơ đồ kiến trúc và sơ đồ lớp & Mục~\ref{sec:kientruc} & cần vẽ hình \\
-Mô tả workload               & Mục~\ref{sec:workload} & có nội dung \\
-Mô tả thí nghiệm             & Mục~\ref{sec:thinghiem} & có cấu hình, chưa chạy v2 \\
-Validation và đánh giá       & Mục~\ref{sec:vv} và~\ref{sec:ketqua} & một phần \\
-User manual                  & Phụ lục~\ref{app:manual} & có \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-% =============================================================================
-\section{Tóm tắt Phase 1: đặc tả, metric và tham số}\label{sec:phase1}
-% =============================================================================
-\textit{Mục này chỉ nhắc lại ngắn gọn những gì đã chốt ở Phase 1 (bước 1--7 của
-quy trình 10 bước), chỗ nào đổi so với Phase 1 thì ghi rõ lý do. Bản đầy đủ
-nằm trong file PDF Phase 1 đi kèm.}
-
-\subsection{Mục tiêu và ranh giới hệ thống (bước 1)}
+\subsection{Mục tiêu của giai đoạn hiện thực}
 \begin{itemize}
-  \item Đề hk261: dùng bkitevsim mô phỏng hệ thống có giao tiếp / hoạt động bất đồng bộ, rồi đo, đánh giá, báo cáo.
-  \item Ba cách tiếp cận bất đồng bộ theo hướng dẫn của giảng viên: event loop, multi kernel thread, multi virtual thread.
-  \item Năm hệ thống chính: Python asyncio, Node.js (event loop); Bun nhiều Worker, Python 3.13t bỏ GIL (multi kernel thread); Spring + Loom (multi virtual thread).
-  \item Ba mốc so sánh, mỗi mốc chỉ khác một điểm so với một hệ thống chính: Node.js cluster, Python có GIL, Spring tắt virtual thread.
-  \item Tách bạch hai phần: phần A là hệ thống thật, phần B là mô hình DES của chúng. Bộ mô phỏng viết bằng asyncio chỉ là cách hiện thực, không phải đối tượng so sánh.
-  \item \TODO{nêu rõ chỗ nào đã đổi so với Phase 1 (đề tài cũ, cách phân loại cũ) và vì sao đổi}
+  \item Hiện thực mô hình mô phỏng sự kiện rời rạc (discrete-event simulation, DES) trên bkitevsim cho các hệ thống có hoạt động bất đồng bộ, tiến hành thí nghiệm, thu thập dữ liệu và đánh giá kết quả.
+  \item Báo cáo trình bày kết quả thực thi và đánh giá đo đạc, đi kèm mã nguồn; cấu trúc theo các thành phần mục 6.2 của đề: kiến trúc và sơ đồ lớp, workload, thí nghiệm, validation và đánh giá, hướng dẫn sử dụng.
 \end{itemize}
 
-\subsection{Dịch vụ và kết quả (bước 2)}
+\subsection{Đối tượng nghiên cứu}
 \begin{itemize}
-  \item Dịch vụ mẫu: một request gồm phần CPU, phần I/O (truy cập DB, đọc file) và trả lời cho client.
-  \item Kết quả có thể xảy ra: thành công, bị từ chối, hết giờ phía client, hết giờ chờ kết nối DB.
+  \item Ba cách hiện thực bất đồng bộ: event loop (Python asyncio, Node.js), multi kernel thread (Bun nhiều Worker, Python 3.13 bỏ GIL), multi virtual thread (Spring + Loom).
+  \item Ba cấu hình đối chứng, mỗi cấu hình chỉ khác hệ thống chính tương ứng ở một yếu tố: Node.js cluster, Python có GIL, Spring dùng platform thread.
+  \item Phân biệt rõ hệ thống thực (asyncio, JavaScript, Bun, Loom) với mô hình mô phỏng của chúng. Việc công cụ DES được viết bằng asyncio chỉ là chi tiết hiện thực phần mềm, không phải đối tượng được so sánh.
+  \item Hàng đợi đóng vai trò công cụ mô hình hoá: hành vi hàng đợi là thứ quan sát được khi chạy mô phỏng, không phải mục tiêu của bài.
 \end{itemize}
-\nguon{models/runtimes/README.md, scenarios/loadgen.py}
 
-\subsection{Metric (bước 3)}
+\subsection{Phạm vi và giả định chính}
 \begin{itemize}
-  \item Phục vụ đúng: thông lượng $X$, độ trễ trung bình và p95, mức bận CPU / pool.
-  \item Phục vụ sai và không phục vụ được: tỉ lệ timeout, tỉ lệ bị từ chối $P_\text{block}$.
-  \item Metric hàng đợi: $L$, $L_q$, $W$, $W_q$, $U$; lưu ý cách đọc $u_\text{cpu}$ khác nhau giữa các runtime.
-  \item Quy tắc lấy mẫu: bỏ warm-up, mỗi lần lặp một giá trị, KTC 95\% theo phân phối $t$.
-\end{itemize}
-\nguon{analysis/metrics.md, common/stats.py}
-
-\subsection{Tham số hệ thống, workload, factor (bước 4--5)}
-\begin{itemize}
-  \item Bảng ánh xạ tham số hệ thống thật sang tham số hàng đợi cho 5 hệ thống chính và 3 mốc (kèm nguồn).
-  \item Factor chính: loại runtime, tải $\lambda$, \code{io_mean}, \code{cpu_cv2}; factor phụ: \code{p_pin}, \code{spawn_cost}, số thread Spring.
-  \item Tham số giữ cố định khi so sánh: \code{io_pool}, số core, seed.
-\end{itemize}
-\nguon{models/runtimes/README.md, experiments/configs/}
-
-\subsection{Kỹ thuật đánh giá (bước 6)}
-\begin{itemize}
-  \item Chính: mô phỏng DES trên bkitevsim.
-  \item Phụ: mô hình giải tích để kiểm chứng công cụ; đo hệ thống thật để hiệu chỉnh và đối chiếu (tuỳ chọn, xem mục~\ref{sec:hanche}).
+  \item Mô hình là động, ngẫu nhiên, trạng thái rời rạc, thời gian liên tục; mạng hàng đợi mở.
+  \item Các hệ số hiệu chỉnh tốc độ \code{cpu_scale}, \code{io_scale} để bằng 1, do chưa có số đo hệ thống thực (xem mục~\ref{sec:hanche}).
+  \item \TODO{liệt kê giả định của từng mô hình runtime, lấy từ \code{models/runtimes/README.md}}
 \end{itemize}
 
 % =============================================================================
-\section{Kiến trúc và sơ đồ lớp}\label{sec:kientruc}
+\section{Kiến trúc bộ mô phỏng và sơ đồ lớp}\label{sec:kientruc}
 % =============================================================================
-\subsection{Kiến trúc tổng thể}
+\subsection{Kiến trúc phân tầng}
 \begin{itemize}
-  \item Tầng bkitevsim (của giảng viên, không chép vào zip): Event, LogicalProcess, Simulation, Dispatcher, LadderQueue.
-  \item Tầng của nhóm, đi từ dưới lên: \code{common/} (nạp bkitevsim, luồng ngẫu nhiên CRN, thống kê), \code{sim/} (lớp non-blocking, launcher), \code{models/} (hàng đợi, mạng Jackson, runtime), \code{scenarios/} (client, kịch bản), \code{experiments/}, \code{analysis/}.
-  \item Điểm chạy chung: \code{manage.py}.
+  \item Tầng lõi bkitevsim: Event, logical process (LP) và trạng thái, Simulation, Dispatcher, hàng đợi sự kiện LadderQueue. Nhóm dùng nguyên bản, không chép vào gói nộp.
+  \item Tầng của nhóm, thiết kế theo hướng top-down modular design: \code{common/} (nạp công cụ, luồng số ngẫu nhiên, thống kê), \code{sim/} (lớp giao tiếp non-blocking, khởi chạy event loop), \code{models/} (hàng đợi đơn, mạng Jackson, mô hình runtime), \code{scenarios/} (bộ sinh tải và các kịch bản), \code{experiments/}, \code{analysis/}.
+  \item Một điểm vào duy nhất \code{manage.py} cho mọi thao tác.
 \end{itemize}
-\hinh{kien_truc_tong_the.png}{Kiến trúc phân tầng: bkitevsim và các module của nhóm}{fig:kientruc}
+\hinh{kien_truc_tong_the.png}{Kiến trúc phân tầng của bộ mô phỏng}{fig:kientruc}
 \TODO{vẽ hình kiến trúc phân tầng}
 
 \subsection{Sơ đồ lớp}
 \begin{itemize}
-  \item Lớp nền DES: \code{NBEventLoop}, \code{NBProcess} (\code{send}, \code{recv} có timeout, \code{deliver}), \code{CausalityError}.
-  \item Mô hình hàng đợi: \code{Station} và 6 mô hình một hàng đợi, mạng Jackson.
-  \item Mô hình runtime: lớp cơ sở trong \code{base.py}; \code{EventLoopRuntime}; \code{KernelThreadRuntime}, \code{SpringPlatformThreads}; \code{SpringLoom}; hàng đợi tin nhắn; \code{registry.py}.
+  \item Lớp nền: \code{NBEventLoop}, \code{NBProcess} (\code{send}, \code{recv} có timeout theo thời gian mô phỏng, \code{deliver}), \code{CausalityError}.
+  \item Mô hình hàng đợi: \code{Station}, 6 mô hình hàng đợi đơn, mạng Jackson.
+  \item Mô hình runtime: lớp cơ sở trong \code{base.py}; \code{EventLoopRuntime}; \code{KernelThreadRuntime}, \code{SpringPlatformThreads}; \code{SpringLoom}; hàng đợi thông điệp; \code{registry.py}.
   \item Kịch bản: client open-loop, kênh blocking / non-blocking, fan-out.
 \end{itemize}
 \hinh{so_do_lop.png}{Sơ đồ lớp các thành phần chính}{fig:solop}
-\TODO{vẽ sơ đồ lớp (có thể sinh từ code bằng pyreverse rồi chỉnh tay)}
+\TODO{vẽ sơ đồ lớp (có thể sinh bằng pyreverse rồi chỉnh tay)}
 
-\subsection{Mô hình hàng đợi của từng cách tiếp cận}
-\begin{itemize}
-  \item Event loop: một server CPU FIFO, I/O gửi đi rồi quay lại hàng đợi; Node.js có pool libuv, asyncio có executor; cluster là $N$ bản song song.
-  \item Multi kernel thread: nhiều server CPU chia thời gian theo \code{quantum}; GIL là một trạm một server; Bun là nhiều Worker, mỗi Worker một event loop, dùng chung core.
-  \item Multi virtual thread: Loom chạy FIFO trên carrier thread, nhánh bị pin, giới hạn pool kết nối DB.
-\end{itemize}
-\hinh{mang_hang_doi_runtime.png}{Mạng hàng đợi của ba cách tiếp cận}{fig:runtime}
-\TODO{vẽ sơ đồ hàng đợi dạng hình (hiện mới có mô tả chữ)}
-
-\subsection{Luồng xử lý một request}
-\begin{itemize}
-  \item Request là một tác vụ asyncio trong TaskGroup của client; chờ trên future được giải quyết bởi event phản hồi hoặc event hết giờ, đều theo thời gian mô phỏng.
-  \item Sơ đồ tuần tự: client, runtime, CPU, I/O, phản hồi.
-\end{itemize}
-\hinh{luong_request.png}{Sơ đồ tuần tự xử lý một request}{fig:luong}
-
-\subsection{Đáp ứng yêu cầu mục 5.1 của đề}
+\subsection{Cơ chế bất đồng bộ trong bộ mô phỏng}
+\textit{Đáp ứng các yêu cầu mục 5.1 của đề.}
 \begin{table}[H]
 \centering
-\caption{Các thành phần mục 5.1 và nơi hiện thực}
+\caption{Các thành phần bắt buộc của mục 5.1 và cách hiện thực}
 \label{tab:yeucau51}
-\begin{tabularx}{\linewidth}{@{}P{4.2cm}LP{2.4cm}@{}}
+\begin{tabularx}{\linewidth}{@{}P{4.2cm}LP{2.3cm}@{}}
 \toprule
-\rowcolor{cHead}\textbf{Thành phần} & \textbf{Cách làm} & \textbf{Trạng thái} \\
+\rowcolor{cHead}\textbf{Thành phần} & \textbf{Cách hiện thực} & \textbf{Trạng thái} \\
 \midrule
-Event queue theo timestamp và độ ưu tiên & sắp theo timestamp; độ ưu tiên chưa có vì \code{Event} gốc không có trường này (B11) & một phần \\
-Async task scheduler & \code{sim/nbloop.py} & có \\
-Completion notification & future được giải quyết khi event tới & có \\
-Synchronization, causality & kiểm tra nhân quả, \code{CausalityError} & có \\
-Vòng đời tác vụ & tạo, xong, huỷ, timeout; lỗi giao tiếp mới ở mức kịch bản & một phần \\
-Tách thời gian mô phỏng & timeout bằng event \code{__TIMER__} & có \\
-\code{gather}, \code{TaskGroup}, \code{as_completed}, \code{Future}, \code{Runner}, custom loop & \code{scenarios/fanout.py}, \code{sim/launch.py} & có \\
+Hàng đợi sự kiện theo timestamp và độ ưu tiên & sắp theo timestamp; \code{Event} gốc chưa có trường độ ưu tiên (B11) & một phần \\
+Bộ lập lịch tác vụ bất đồng bộ & \code{sim/nbloop.py} & đã có \\
+Thông báo hoàn tất & future được giải quyết khi sự kiện phản hồi tới & đã có \\
+Đồng bộ và quan hệ nhân quả & kiểm tra timestamp không giảm, \code{CausalityError} & đã có \\
+Vòng đời tác vụ & tạo, hoàn tất, huỷ, timeout; lỗi giao tiếp mới ở mức kịch bản & một phần \\
+Tách thời gian mô phỏng khỏi thời gian thực & timeout là sự kiện \code{__TIMER__} trong hàng đợi sự kiện & đã có \\
+\code{gather}, \code{TaskGroup}, \code{as_completed}, \code{Future}, \code{Runner}, custom event loop & \code{scenarios/fanout.py}, \code{sim/launch.py} & đã có \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\subsection{Lỗi của bkitevsim và cách nhóm xử lý}
+\subsection{Luồng xử lý một request}
 \begin{itemize}
-  \item Tóm tắt B1--B11 (LadderQueue quay vòng, \code{wait_for} mất tín hiệu, giao event hai lần, timeout theo giờ thật, \code{EVENT_TIMEOUT_ERROR}, vòng import, thiếu độ ưu tiên, \ldots).
-  \item Nguyên tắc: không sửa thẳng code gốc, xử lý ở tầng của nhóm; giảng viên đã cho phép vá khi cần.
-  \item Mỗi lỗi có test tái hiện.
+  \item Mỗi request là một tác vụ asyncio trong TaskGroup của client, chờ trên một future; future được giải quyết bởi sự kiện phản hồi hoặc sự kiện hết giờ, cả hai đều tính theo thời gian mô phỏng.
+\end{itemize}
+\hinh{luong_request.png}{Sơ đồ tuần tự xử lý một request}{fig:luong}
+
+\subsection{Lỗi của bkitevsim và cách xử lý}
+\begin{itemize}
+  \item Tóm tắt các lỗi B1--B11: LadderQueue quay vòng làm sai thứ tự sự kiện, \code{wait_for} bỏ sót tín hiệu, một sự kiện được giao hai lần, timeout tính theo thời gian thực, \code{EVENT_TIMEOUT_ERROR} chưa định nghĩa, vòng import, sự kiện thiếu độ ưu tiên.
+  \item Nguyên tắc: không sửa trực tiếp mã gốc mà xử lý ở tầng của nhóm (kế thừa, chọn tham số an toàn); việc vá đã được giảng viên cho phép khi cần.
+  \item Mỗi lỗi đều có test tái hiện.
 \end{itemize}
 \nguon{sim/BUGS.md, tests/test_bkitevsim_bugs.py}
+
+% =============================================================================
+\section{Mô hình hoá ba cách tiếp cận bất đồng bộ}\label{sec:mohinh}
+% =============================================================================
+\subsection{Event loop}
+\begin{itemize}
+  \item Một luồng thực thi duy nhất, mô hình bằng một trạm CPU một server, phục vụ FIFO, mỗi callback chạy đến khi xong.
+  \item I/O được chuyển ra ngoài rồi quay lại hàng đợi sẵn sàng: Node.js qua pool libuv, asyncio qua executor.
+  \item Node.js cluster: $N$ tiến trình độc lập, mỗi tiến trình là một event loop.
+\end{itemize}
+
+\subsection{Multi kernel thread}
+\begin{itemize}
+  \item Nhiều server CPU chia thời gian theo lượng tử \code{quantum} (round-robin), biểu diễn việc hệ điều hành preempt kernel thread.
+  \item Python có GIL: GIL là một trạm một server, nhả sau mỗi lượng tử.
+  \item Bun: nhiều Worker, mỗi Worker là một event loop, các Worker dùng chung số core.
+  \item Chi phí tạo thread \code{spawn_cost} là factor quét, chưa có số đo.
+\end{itemize}
+
+\subsection{Multi virtual thread}
+\begin{itemize}
+  \item Spring + Loom: virtual thread chạy FIFO trên các carrier thread, không chia thời gian.
+  \item Nhánh bị pin (tỉ lệ \code{p_pin}) chiếm carrier thread trong lúc chờ I/O.
+  \item Giới hạn pool kết nối cơ sở dữ liệu áp dụng như nhau cho mọi runtime.
+\end{itemize}
+\hinh{mang_hang_doi_runtime.png}{Mạng hàng đợi của ba cách tiếp cận}{fig:runtime}
+\TODO{vẽ sơ đồ mạng hàng đợi; bảng tham số và nguồn lấy từ \code{models/runtimes/README.md}}
 
 % =============================================================================
 \section{Mô tả workload}\label{sec:workload}
 % =============================================================================
 \begin{itemize}
-  \item Client open-loop: request đến theo Poisson tốc độ $\lambda$, mỗi request là một tác vụ asyncio, timeout tính theo thời gian mô phỏng.
-  \item Nhu cầu CPU: phân phối mũ, hoặc H2 cân bằng khi \code{cpu_cv2} $> 1$.
-  \item Nhu cầu I/O: trung bình \code{io_mean}; xác suất gọi DB \code{p_db}, đọc file \code{p_fs}.
-  \item Kịch bản phụ: kênh blocking / non-blocking với buffer sức chứa $K$; fan-out so sánh \code{future}, \code{gather}, \code{as_completed}, \code{taskgroup} khi có mất phản hồi.
-  \item Horizon, warm-up, bộ seed và luồng ngẫu nhiên chung (CRN) để so sánh công bằng giữa các runtime.
-  \item \TODO{bảng giá trị workload cuối cùng dùng trong thí nghiệm}
+  \item Workload tổng hợp, client open-loop: request đến theo quá trình Poisson với tốc độ $\lambda$, mỗi request là một tác vụ asyncio, có timeout theo thời gian mô phỏng.
+  \item Nhu cầu CPU: phân phối mũ, hoặc siêu mũ H2 cân bằng khi \code{cpu_cv2} $> 1$.
+  \item Nhu cầu I/O: trung bình \code{io_mean}; xác suất truy cập cơ sở dữ liệu \code{p_db}, xác suất đọc file \code{p_fs}.
+  \item Kịch bản bổ sung: kênh blocking / non-blocking với buffer sức chứa $K$; fan-out so sánh \code{future}, \code{gather}, \code{as_completed}, \code{taskgroup} khi có mất phản hồi.
+  \item Dùng common random numbers: mỗi nguồn ngẫu nhiên có luồng riêng, cùng seed cho mọi runtime để phép so sánh công bằng.
+  \item \TODO{bảng giá trị workload dùng trong thí nghiệm, lấy từ \code{runtime_compare_v2.json}}
 \end{itemize}
 \nguon{scenarios/loadgen.py, scenarios/channel.py, scenarios/fanout.py, common/rng.py}
 
 % =============================================================================
-\section{Mô tả thí nghiệm}\label{sec:thinghiem}
+\section{Thiết kế thí nghiệm}\label{sec:thinghiem}
 % =============================================================================
-\subsection{Danh sách thí nghiệm}
+\subsection{Biến đáp ứng, factor và mức}
+\begin{itemize}
+  \item Biến đáp ứng (response variable): thời gian đáp ứng trung bình và p95, throughput, goodput, tỉ lệ timeout, tỉ lệ bị từ chối, mức sử dụng tài nguyên.
+  \item Factor chính: loại runtime (8 mức), tải $\lambda$, \code{io_mean} (50 và 200 ms), \code{cpu_cv2} (1 và 10).
+  \item Factor phụ: số thread Tomcat, tỉ lệ pin \code{p_pin}, chi phí tạo thread.
+  \item Tham số giữ cố định: số core, kích thước pool kết nối, timeout, bộ seed.
+\end{itemize}
+
+\subsection{Các thí nghiệm}
 \begin{table}[H]
 \centering
-\caption{Các ma trận thí nghiệm}
+\caption{Các ma trận thí nghiệm và trạng thái}
 \label{tab:thinghiem}
-\begin{tabularx}{\linewidth}{@{}P{3.9cm}LP{2.4cm}@{}}
+\begin{tabularx}{\linewidth}{@{}P{3.9cm}LP{2.6cm}@{}}
 \toprule
 \rowcolor{cHead}\textbf{Cấu hình} & \textbf{Mục đích} & \textbf{Trạng thái} \\
 \midrule
-\code{queue_validation} & kiểm chứng công cụ DES bằng 6 mô hình một hàng đợi và mạng Jackson & chưa chạy bản dài \\
-\code{runtime_compare_v2} & so sánh 5 hệ thống chính và 3 mốc theo $\lambda$, \code{io_mean}, \code{cpu_cv2} & chưa chạy \\
-\code{runtime_compare} (v1) & tham chiếu không chia thời gian & bản cũ bị loại \\
-\code{spring_threads} & ảnh hưởng số thread Tomcat & chưa chạy \\
-\code{loom_pinning} & ảnh hưởng tỉ lệ pin \code{p_pin} & chưa chạy \\
-\code{py_thread_cost} & ảnh hưởng chi phí tạo thread & chưa chạy \\
+\code{queue_validation} & validation công cụ DES bằng 6 mô hình hàng đợi đơn và mạng Jackson & đã chạy \\
+\code{runtime_compare_v2} & so sánh 8 runtime theo $\lambda$, \code{io_mean}, \code{cpu_cv2} & chưa chạy \\
+\code{spring_threads} & ảnh hưởng của số thread Tomcat & đã chạy \\
+\code{loom_pinning} & ảnh hưởng của tỉ lệ pin & cần chạy lại trên code đã commit \\
+\code{py_thread_cost} & ảnh hưởng của chi phí tạo thread & chưa chạy \\
 \code{channel_mode_x_load} & blocking và non-blocking theo tải & \TODO{kiểm tra} \\
 \code{fanout_mechanisms} & so sánh các cơ chế gom kết quả & \TODO{kiểm tra} \\
-\code{gil_compare} & chạy cùng mô phỏng trên Python có GIL và bỏ GIL & chưa chạy lại \\
+\code{gil_compare} & cùng mô phỏng trên Python có GIL và bỏ GIL & chưa chạy lại \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\subsection{Thiết kế thí nghiệm (bước 8)}
+\subsection{Phương pháp phân tích đầu ra}
 \begin{itemize}
-  \item Factor và mức của từng ma trận; số lần lặp; cách chọn để có nhiều thông tin mà ít lần chạy.
-  \item Phân tích $2^k r$ cho các factor chính. \TODO{chốt mức factor và $r$}
-  \item Quy tắc ghi log: CSV thô và file \code{.meta.json} trong \code{results/raw/}, không sửa tay; lần chạy hỏng ghi lý do vào \code{results/EXCLUDED.md}.
-  \item Chỉ chạy chính thức trên code đã commit.
+  \item Mô phỏng trạng thái dừng (steady-state); loại bỏ giai đoạn chuyển tiếp (transient removal) bằng cách xoá dữ liệu ban đầu (initial data deletion): chỉ tính các job đến sau thời điểm warm-up.
+  \item Ước lượng phương sai bằng các lần lặp độc lập (independent replications); mỗi lần lặp cho một giá trị trung bình, khoảng tin cậy 95\% theo phân phối $t$.
+  \item Thiết kế $2^k r$ cho các factor chính và phân bổ biến thiên (allocation of variation) để xác định factor ảnh hưởng nhiều nhất. \TODO{chốt $k$, $r$}
+  \item Ghi log: CSV thô kèm \code{.meta.json} (commit, phiên bản Python, seed) trong \code{results/raw/}; chỉ dùng lần chạy trên mã đã commit; lần chạy bị loại ghi lý do trong \code{results/EXCLUDED.md}.
 \end{itemize}
-\nguon{experiments/configs/, experiments/run_matrix.py, results/EXCLUDED.md}
+\nguon{experiments/configs/, experiments/run_matrix.py, common/stats.py, analysis/report.py}
 
 % =============================================================================
-\section{Verification và validation}\label{sec:vv}
+\section{Verification}\label{sec:verification}
 % =============================================================================
-\subsection{Verification: làm có đúng thiết kế không}
+\textit{Trả lời câu hỏi: mô hình có được hiện thực đúng với thiết kế không.}
 \begin{itemize}
-  \item Bộ test tự động chạy bằng \code{python manage.py test}; lần chạy gần nhất đạt 66/66 trên Python 3.12 có GIL. \TODO{chạy lại trên bản cuối, ghi số test và thời gian}
-  \item Kiểm tra nhất quán logic: nhân quả, bảo toàn công việc, cùng seed cho kết quả giống hệt khi chạy bằng \code{asyncio.run}, \code{Runner}, custom loop.
-  \item Phân tích trace của 3 demo gốc.
-  \item Test khẳng định các lỗi B1--B11 của bkitevsim vẫn còn.
+  \item Top-down modular design: mỗi module có test riêng; toàn bộ test chạy bằng \code{python manage.py test}. \TODO{chạy lại trên bản cuối, ghi số test đạt và thời gian}
+  \item Anti-bugging: tự kiểm tra trong mã (\code{CausalityError}, kiểm tra tham số, kiểm tra bảo toàn công việc).
+  \item Structured walk-through: review chéo trong nhóm theo vòng.
+  \item Deterministic models: chạy với thời gian phục vụ hằng để đối chiếu kết quả tính tay.
+  \item Trace: đọc danh sách sự kiện theo thứ tự thời gian của 3 demo gốc và của mô hình nhóm.
+  \item Continuity test và kiểm tra nhất quán: cùng seed cho kết quả giống hệt khi chạy bằng \code{asyncio.run}, \code{Runner}, custom event loop; tham số thay đổi nhỏ thì kết quả thay đổi nhỏ.
+  \item Các test khẳng định lỗi B1--B11 của bkitevsim vẫn còn, để biết khi công cụ thay đổi.
+\end{itemize}
+\nguon{tests/, sim/BUGS.md}
+
+% =============================================================================
+\section{Validation}\label{sec:validation}
+% =============================================================================
+\textit{Trả lời câu hỏi: mô hình có phản ánh đúng hệ thống không. Đối chiếu với ba nguồn: kết quả lý thuyết, số đo hệ thống thực, trực giác chuyên gia.}
+
+\subsection{So với kết quả lý thuyết}
+\begin{itemize}
+  \item Công cụ DES: 6 mô hình M/M/1, M/M/1/K, M/M/$\infty$, M/M/n/n, M/M/c, M/M/c/K và mạng Jackson mở, so với công thức giải tích. \TODO{bảng sai số tương đối và KTC 95\%, từ log \code{queue_validation}}
+  \item Mô hình runtime ở các trường hợp suy biến có lời giải: event loop ứng với M/M/1, pool libuv ứng với M/M/4, Spring ứng với M/M/c và M/M/c/K, round-robin ứng với M/G/1-PS, FIFO ứng với công thức Pollaczek--Khinchine.
+\end{itemize}
+\nguon{tests/test_validation.py, tests/test_runtimes.py}
+
+\subsection{So với hệ thống thực}
+\begin{itemize}
+  \item \CHUALAM{chưa chạy và đo hệ thống thực; mới có quy trình đo trong \code{bench/}}
+  \item Hệ quả: mô hình chỉ so sánh được cấu trúc hàng đợi của các cách tiếp cận, chưa dự báo được giá trị tuyệt đối.
 \end{itemize}
 
-\subsection{Validation công cụ DES}
+\subsection{So với trực giác}
 \begin{itemize}
-  \item So 6 mô hình M/M/1, M/M/1/K, M/M/$\infty$, M/M/n/n, M/M/c, M/M/c/K và mạng Jackson với công thức giải tích.
-  \item Bảng sai số tương đối và KTC 95\%. \CHUALAM{chạy bản horizon dài, 10 lần lặp, 2 mức tải}
+  \item Kiểm tra các xu hướng kỳ vọng: event loop bão hoà khi CPU một luồng đầy, platform thread chạm trần số thread khi I/O dài, chia thời gian có lợi khi CPU biến động mạnh.
+  \item Giải thích các cặp mô hình cho kết quả gần trùng nhau và vì sao điều đó đúng theo mô hình.
 \end{itemize}
-
-\subsection{Validation mô hình runtime}
-\begin{itemize}
-  \item Trường hợp đặc biệt có lời giải: event loop khớp M/M/1, pool libuv khớp M/M/4, Spring khớp M/M/c và M/M/c/K, round-robin khớp M/G/1-PS, FIFO khớp Pollaczek--Khinchine.
-  \item Giải thích các cặp mô hình cho số gần trùng nhau và vì sao đó là đúng theo mô hình.
-\end{itemize}
-\nguon{tests/test_validation.py, tests/test_runtimes.py, docs/04-danh-sach-van-de.md (#9)}
-
-\subsection{Đối chiếu với hệ thống thật}
-\begin{itemize}
-  \item \CHUALAM{phần A (đo hệ thống thật) mới có quy trình; các hệ số \code{cpu_scale}, \code{io_scale} đang để 1.0}
-  \item Nếu không kịp: nêu rõ là hạn chế, mô hình chỉ so sánh cấu trúc hàng đợi.
-\end{itemize}
+\nguon{docs/04-danh-sach-van-de.md (#9)}
 
 % =============================================================================
 \section{Kết quả và đánh giá}\label{sec:ketqua}
 % =============================================================================
-\textit{Mọi con số trong mục này phải truy được về một file trong \code{results/raw/}.}
+\textit{Mọi con số trong mục này phải truy được về một file trong \code{results/raw/}; bảng và hình sinh bằng \code{python manage.py report}.}
 \begin{itemize}
-  \item So sánh ba cách tiếp cận theo tải: độ trễ trung bình, p95, thông lượng, tỉ lệ timeout. \TODO{hình và bảng sau khi chạy v2}
+  \item Tính đáp ứng (responsiveness): thời gian đáp ứng trung bình và p95 theo tải. \TODO{hình sau khi chạy \code{runtime_compare_v2}}
+  \item Năng suất (productivity): throughput, goodput theo tải; xác định điểm knee và usable capacity của từng runtime.
+  \item Mức sử dụng (utilization): tìm bottleneck (trạm có mức sử dụng cao nhất) cho từng runtime. Lưu ý $u_\text{cpu}$ có nghĩa khác nhau giữa các runtime.
   \item Ảnh hưởng của I/O dài và CPU biến động mạnh (\code{io_mean}, \code{cpu_cv2}).
-  \item Hệ thống chính so với mốc: Node.js và cluster, bỏ GIL và có GIL, Loom và Spring thường.
-  \item Phân tích factor nào ảnh hưởng nhiều nhất (phân bổ biến thiên).
+  \item Hệ thống chính so với đối chứng: Node.js và cluster, bỏ GIL và có GIL, Loom và platform thread.
+  \item Trần thread Tomcat (\code{spring_threads}) và ảnh hưởng của pinning (\code{loom_pinning}).
   \item Blocking và non-blocking; các cơ chế fan-out.
-  \item GIL và không GIL: metric mô phỏng giống hệt, chỉ thời gian chạy thật khác.
-  \item Nhận xét, kết luận rút ra cho từng câu hỏi nghiên cứu.
+  \item GIL và không GIL: metric mô phỏng không đổi, chỉ thời gian thực thi thực của bộ mô phỏng khác.
+  \item Phân bổ biến thiên: factor nào chi phối kết quả.
 \end{itemize}
-\hinh{ketqua_latency_theo_lambda.png}{Độ trễ theo tải của 5 hệ thống chính và 3 mốc}{fig:latency}
-\nguon{analysis/summarize.py, analysis/out/}
+\hinh{ketqua_latency_theo_lambda.png}{Thời gian đáp ứng theo tải của 5 hệ thống chính và 3 đối chứng}{fig:latency}
+\hinh{ketqua_goodput_theo_lambda.png}{Goodput theo tải}{fig:goodput}
+\hinh{spring_threads.png}{Ảnh hưởng của số thread Tomcat}{fig:spring}
+\nguon{analysis/report.py, analysis/out/}
 
 % =============================================================================
 \section{Hạn chế và hướng phát triển}\label{sec:hanche}
 % =============================================================================
 \begin{itemize}
-  \item Chưa đo hệ thống thật nên chưa hiệu chỉnh tham số tốc độ.
-  \item Event chưa có độ ưu tiên (B11).
+  \item Chưa đo hệ thống thực nên chưa hiệu chỉnh tham số tốc độ và chưa validation bằng số đo.
+  \item Sự kiện chưa có độ ưu tiên (B11).
   \item Lỗi giao tiếp mới có ở mức kịch bản, chưa có ở lớp nền.
-  \item Một số cơ chế giảng viên nêu chưa làm: callback thuần, pub/sub qua \code{send()}/\code{recv()}, \code{StreamReader}/\code{StreamWriter}.
-  \item Chi phí tạo thread và chuyển ngữ cảnh chưa có số đo, chỉ là mức quét.
+  \item Một số cơ chế giảng viên nêu chưa hiện thực: callback thuần, pub/sub qua \code{send()}/\code{recv()}, \code{StreamReader}/\code{StreamWriter}.
+  \item Chi phí tạo thread và chuyển ngữ cảnh chỉ là mức quét, chưa có số đo.
 \end{itemize}
 
 % =============================================================================
 \section{Kết luận}
 % =============================================================================
-\TODO{tóm tắt kết quả chính và trả lời câu hỏi nghiên cứu đặt ra ở Phase 1}
+\TODO{tóm tắt các kết quả chính và so sánh ba cách tiếp cận bất đồng bộ}
 
 % =============================================================================
 \appendix
-\section{User manual}\label{app:manual}
+\section{Hướng dẫn sử dụng}\label{app:manual}
 % =============================================================================
 \subsection{Cài đặt}
 \begin{itemize}
-  \item Python $\geq$ 3.11 (nên dùng 3.13), không cần thư viện ngoài.
-  \item Đặt thư mục mã nguồn cạnh thư mục bkitevsim của giảng viên, hoặc đặt biến \code{BKITEVSIM_PATH}.
-  \item Kiểm tra bằng \code{python manage.py check} và \code{python manage.py test}.
+  \item Python $\geq$ 3.11 (nên dùng 3.13), không cần thư viện ngoài; matplotlib chỉ cần khi vẽ hình.
+  \item Đặt thư mục mã nguồn cạnh thư mục bkitevsim của giảng viên, hoặc đặt biến môi trường \code{BKITEVSIM_PATH}.
+  \item Kiểm tra cài đặt bằng \code{python manage.py check}.
 \end{itemize}
 
 \subsection{Các lệnh chính}
@@ -485,17 +476,18 @@ Tách thời gian mô phỏng & timeout bằng event \code{__TIMER__} & có \\
 \label{tab:lenh}
 \begin{tabularx}{\linewidth}{@{}P{6.3cm}L@{}}
 \toprule
-\rowcolor{cHead}\textbf{Lệnh} & \textbf{Việc} \\
+\rowcolor{cHead}\textbf{Lệnh} & \textbf{Chức năng} \\
 \midrule
 \code{samples}  & chạy 3 demo gốc của bkitevsim \\
-\code{test} / \code{verify} & toàn bộ test / bản nhanh \\
-\code{runtime --runtime main --lam 0.9} & mô phỏng 5 hệ thống chính (\code{all} thêm 3 mốc) \\
+\code{test} / \code{verify} & toàn bộ test / bản rút gọn \\
+\code{runtime --runtime main --lam 0.9} & mô phỏng 5 hệ thống chính (\code{all} thêm 3 đối chứng) \\
 \code{queue --model mmck ...} & một mô hình hàng đợi so với giải tích \\
 \code{network} & mạng Jackson so với giải tích \\
 \code{channel}, \code{fanout} & kịch bản non-blocking, fan-out \\
 \code{matrix <config>.json} & chạy ma trận thí nghiệm, ghi log thô \\
 \code{gil <config> --pythons ...} & so sánh GIL và không GIL \\
 \code{summarize <csv> --by <cột>} & bảng trung bình và KTC 95\% \\
+\code{report} & sinh bảng và hình cho báo cáo từ log thô \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -506,30 +498,30 @@ PS> python manage.py check\\
 PS> python manage.py test\\
 PS> python manage.py runtime --runtime all --lam 0.9\\
 PS> python manage.py matrix experiments/configs/runtime\_compare\_v2.json\\
-PS> python manage.py summarize results/raw/<file>.csv --by runtime}%
-{Trình tự lệnh từ cài đặt đến tổng hợp kết quả}{fig:lenh}
+PS> python manage.py report --figdir report/phase2/figures}%
+{Trình tự lệnh từ kiểm tra cài đặt đến sinh hình cho báo cáo}{fig:lenh}
 
 \subsection{Đọc kết quả}
 \begin{itemize}
-  \item Ý nghĩa các cột trong CSV, file \code{.meta.json} (phiên bản Python, commit, seed).
-  \item Các bẫy khi đọc metric, đặc biệt $u_\text{cpu}$.
+  \item Ý nghĩa các cột trong CSV và file \code{.meta.json}.
+  \item Những điểm dễ đọc sai, nhất là $u_\text{cpu}$ và $L_q$ khi có chia thời gian.
 \end{itemize}
 \nguon{docs/03-huong-dan-doc-code.md}
 
 % =============================================================================
 \section{Truy vết yêu cầu đề sang mã nguồn}\label{app:truyvet}
 % =============================================================================
-\TODO{đưa bảng yêu cầu $\to$ file $\to$ trạng thái, bỏ cột người phụ trách}
+\TODO{bảng yêu cầu $\to$ file $\to$ trạng thái, bỏ cột người phụ trách}
 \nguon{docs/00-yeu-cau-de.md}
 
 % =============================================================================
-\section{Cấu trúc file nộp}\label{app:zip}
+\section{Cấu trúc gói nộp}\label{app:zip}
 % =============================================================================
 \begin{verbatim}
 Spe-Ass-final-<GroupName>.zip
-  Spe-Ass-Spec-<GroupName>.pdf     bài Phase 1
+  Spe-Ass-Spec-<GroupName>.pdf     bài Phase 1 (đề yêu cầu kèm theo)
   Spe-Ass-final-<GroupName>.pdf    báo cáo này
-  src/                             mã nguồn spe-btl (không kèm bkitevsim)
+  src/                             mã nguồn (không kèm bkitevsim)
   results/raw/                     log thô dùng trong báo cáo
 \end{verbatim}
 

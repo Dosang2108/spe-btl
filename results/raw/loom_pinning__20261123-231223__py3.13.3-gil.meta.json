@@ -1,0 +1,71 @@
+{
+  "csv": "loom_pinning__20261123-231223__py3.13.3-gil.csv",
+  "git_commit": "75d76763d642eef459b2dec264d796e2d1df95ce",
+  "git_dirty": false,
+  "config": {
+    "name": "loom_pinning",
+    "description": "Quét pinning của virtual thread cho loom (Spring + Loom), vấn đề #9. Runner truyền factor tham số runtime cho MỌI runtime trong file, nên file này chỉ chứa loom. p_pin (xác suất request bị ghim carrier) KHÔNG có số đo: 0.01 và 0.05 là mức quét, nhỏ vì request bị ghim giữ carrier khoảng E[cpu] + E[io] ms; với 4 carrier và io 50 ms thì tải bị ghim chịu được khoảng 4 / 51 = 0.078 request/ms, nên p_pin x lam vượt mức đó là sập (đó là điều cần lộ). p_pin = 0 lấy từ runtime_compare_v2 (loom). jdk 21 có pinning do synchronized; jdk 24 không còn pinning (JEP 491), phải cho kết quả giống hệt p_pin = 0 (đã có test), giữ trong ma trận để minh hoạ. io_mean 50 ms là mức của v1, 200 ms là mức quét. lam 0.5 / 0.9 / 2.0 là các mức của v1 và v2. Phần fixed chép từ runtime_compare_v2 (loom: FIFO, không chia thời gian theo JEP 444; cpu_cv2 = 1). Đơn vị ms, lam là request/ms. CÙNG bộ seed cho mọi tổ hợp (CRN), nên so được với runtime_compare_v2 theo (runtime, lam, io_mean, cpu_cv2, seed); khi io_mean và cpu_cv2 nằm trong fixed thì cột tương ứng không có trong CSV, phải điền từ fixed (có trong .meta.json). Số lần chạy: 1 x 2 x 2 x 2 x 3 x 5 = 120 (khi quá tải có thể chậm hơn vì hàng chờ dài).",
+    "scenario": "runtime",
+    "fixed": {
+      "cpu_mean": 1.0,
+      "cpu_cv2": 1.0,
+      "post_frac": 0.2,
+      "io_mean": 50.0,
+      "p_fs": 0.05,
+      "p_db": 0.2,
+      "timeout": 1000.0,
+      "calls": 1,
+      "mech": "gather",
+      "launcher": "run",
+      "horizon": 5000,
+      "warmup": 500,
+      "runtime_params": {
+        "loom": {
+          "cores": 4,
+          "db_pool": 50,
+          "db_timeout": 30000.0,
+          "p_pin": 0.0,
+          "jdk": 21,
+          "cpu_scale": 1.0,
+          "io_scale": 1.0
+        }
+      }
+    },
+    "factors": {
+      "runtime": [
+        "loom"
+      ],
+      "p_pin": [
+        0.01,
+        0.05
+      ],
+      "jdk": [
+        21,
+        24
+      ],
+      "io_mean": [
+        50.0,
+        200.0
+      ],
+      "lam": [
+        0.5,
+        0.9,
+        2.0
+      ]
+    },
+    "replications": 5,
+    "seed0": 1
+  },
+  "runtime": {
+    "python": "3.13.3",
+    "implementation": "CPython",
+    "free_threaded_build": false,
+    "gil_enabled": true,
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "machine": {
+    "arch": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16
+  }
+}
