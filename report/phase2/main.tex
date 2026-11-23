@@ -362,10 +362,10 @@ Tách thời gian mô phỏng khỏi thời gian thực & timeout là sự kiệ
 \rowcolor{cHead}\textbf{Cấu hình} & \textbf{Mục đích} & \textbf{Trạng thái} \\
 \midrule
 \code{queue_validation} & validation công cụ DES bằng 6 mô hình hàng đợi đơn và mạng Jackson & đã chạy \\
-\code{runtime_compare_v2} & so sánh 8 runtime theo $\lambda$, \code{io_mean}, \code{cpu_cv2} & chưa chạy \\
+\code{runtime_compare_v2} & so sánh 8 runtime theo $\lambda$, \code{io_mean}, \code{cpu_cv2} & đã chạy (960 lần) \\
 \code{spring_threads} & ảnh hưởng của số thread Tomcat & đã chạy \\
-\code{loom_pinning} & ảnh hưởng của tỉ lệ pin & cần chạy lại trên code đã commit \\
-\code{py_thread_cost} & ảnh hưởng của chi phí tạo thread & chưa chạy \\
+\code{loom_pinning} & ảnh hưởng của tỉ lệ pin & đã chạy \\
+\code{py_thread_cost} & ảnh hưởng của chi phí tạo thread & đã chạy \\
 \code{channel_mode_x_load} & blocking và non-blocking theo tải & \TODO{kiểm tra} \\
 \code{fanout_mechanisms} & so sánh các cơ chế gom kết quả & \TODO{kiểm tra} \\
 \code{gil_compare} & cùng mô phỏng trên Python có GIL và bỏ GIL & chưa chạy lại \\
@@ -425,38 +425,290 @@ Tách thời gian mô phỏng khỏi thời gian thực & timeout là sự kiệ
 % =============================================================================
 \section{Kết quả và đánh giá}\label{sec:ketqua}
 % =============================================================================
-\textit{Mọi con số trong mục này phải truy được về một file trong \code{results/raw/}; bảng và hình sinh bằng \code{python manage.py report}.}
+\subsection{Nguồn số liệu và cách đọc}
+Mọi con số trong mục này lấy từ log thô trong \code{results/raw/} (bảng~\ref{tab:nguonlog}). Bảng và hình được sinh bằng \code{python manage.py report}, không chép tay. Mọi lần chạy đều trên mã đã commit (\code{git_dirty = false}); các lần chạy bị loại và lý do ghi trong \code{results/EXCLUDED.md}.
+
+\begin{table}[H]
+\centering
+\caption{Log thô dùng trong mục~\ref{sec:ketqua} (Windows 11, CPython 3.13.3 có GIL)}
+\label{tab:nguonlog}
+\small
+\begin{tabularx}{\linewidth}{@{}P{4.0cm}P{2.9cm}P{1.6cm}L@{}}
+\toprule
+\rowcolor{cHead}\textbf{Ma trận} & \textbf{Mốc thời gian của log} & \textbf{Commit} & \textbf{Số lần chạy} \\
+\midrule
+\code{runtime_compare_v2} & 20261123-222409 & \code{1b7a9f6} & 960 (8 runtime $\times$ 6 mức $\lambda$ $\times$ 2 \code{io_mean} $\times$ 2 \code{cpu_cv2} $\times$ 5 seed) \\
+\code{spring_threads}     & 20261123-214304 & \code{1b7a9f6} & 90 \\
+\code{loom_pinning}       & 20261123-231223 & \code{75d7676} & 120 \\
+\code{py_thread_cost}     & 20261123-231855 & \code{c9aaacb} & 120 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Quy ước đọc các bảng:
 \begin{itemize}
-  \item Tính đáp ứng (responsiveness): thời gian đáp ứng trung bình và p95 theo tải. \TODO{hình sau khi chạy \code{runtime_compare_v2}}
-  \item Năng suất (productivity): throughput, goodput theo tải; xác định điểm knee và usable capacity của từng runtime.
-  \item Mức sử dụng (utilization): tìm bottleneck (trạm có mức sử dụng cao nhất) cho từng runtime. Lưu ý $u_\text{cpu}$ có nghĩa khác nhau giữa các runtime.
-  \item Ảnh hưởng của I/O dài và CPU biến động mạnh (\code{io_mean}, \code{cpu_cv2}).
-  \item Hệ thống chính so với đối chứng: Node.js và cluster, bỏ GIL và có GIL, Loom và platform thread.
-  \item Trần thread Tomcat (\code{spring_threads}) và ảnh hưởng của pinning (\code{loom_pinning}).
-  \item Blocking và non-blocking; các cơ chế fan-out.
-  \item GIL và không GIL: metric mô phỏng không đổi, chỉ thời gian thực thi thực của bộ mô phỏng khác.
-  \item Phân bổ biến thiên: factor nào chi phối kết quả.
+  \item Mỗi ô là trung bình của 5 lần lặp (seed 1--5) $\pm$ nửa độ rộng KTC 95\% theo phân phối $t$. Mọi tổ hợp factor dùng chung bộ seed (common random numbers), nên hiệu giữa hai runtime được ước lượng theo cặp.
+  \item $X$ là \emph{goodput}: số request thành công chia cho thời gian đo, đơn vị request/ms. Độ trễ $W$ (ms) chỉ tính request thành công; ``--'' nghĩa là gần như không còn request nào thành công.
+  \item $u_\text{cpu}$ không cùng nghĩa giữa các runtime: với \code{asyncio}, \code{node}, \code{py_gil} là mức bận của \emph{một} server (event loop hoặc GIL); với các runtime 4 core là mức bận trung bình của 4 core.
+  \item Kiểm tra bảo toàn $\text{arrivals} = \text{ok} + \text{timeouts} + \text{rejects} + \text{errors} + \text{in\_flight}$ và $X \le X_\text{all}$ đạt ở mọi dòng của cả bốn ma trận.
 \end{itemize}
-\hinh{ketqua_latency_theo_lambda.png}{Thời gian đáp ứng theo tải của 5 hệ thống chính và 3 đối chứng}{fig:latency}
-\hinh{ketqua_goodput_theo_lambda.png}{Goodput theo tải}{fig:goodput}
-\hinh{spring_threads.png}{Ảnh hưởng của số thread Tomcat}{fig:spring}
-\nguon{analysis/report.py, analysis/out/}
+
+\paragraph{Tính tái lập.} Ba ma trận \code{runtime_compare_v2}, \code{loom_pinning}, \code{py_thread_cost} được chạy lại độc lập trên Linux với CPython 3.12.3. So từng ô với log ở bảng~\ref{tab:nguonlog}: mọi số đếm, độ trễ và goodput giống hệt; chỉ các trung bình theo thời gian ($u$, $L_q$) lệch ở chữ số có nghĩa thứ 14 (sai số làm tròn dấu phẩy động). Ngoài ra, \code{spring} 200 thread trong \code{spring_threads} cho kết quả giống hệt \code{spring} trong \code{runtime_compare_v2} ở cùng \code{io_mean}, $\lambda$ và seed; \code{loom} với JDK~24 trong \code{loom_pinning} giống hệt \code{loom} không pin trong \code{runtime_compare_v2}. Kết quả mô phỏng vì vậy không phụ thuộc hệ điều hành và phiên bản Python.
+
+\subsection{Giới hạn ổn định dự kiến}
+Trước khi đọc kết quả, áp dụng luật sử dụng $U = \lambda E[S]/c < 1$ cho từng trạm để biết mỗi runtime chịu được tốc độ đến lớn nhất là bao nhiêu (bảng~\ref{tab:gioihan}). Tham số lấy từ \code{runtime_compare_v2}: $E[S_c] = 1$~ms, I/O loại \code{fs} chiếm 5\% request, loại \code{db} chiếm $0{,}95 \times 0{,}2 = 19\%$. Đây là hệ quả của mô hình, dùng để giải thích kết quả, không phải số đo.
+
+\begin{table}[H]
+\centering
+\caption{Giới hạn ổn định từng trạm, $\lambda_{\max}$ (request/ms), với $E[S_{io}] = 50$ và $200$~ms}
+\label{tab:gioihan}
+\small
+\begin{tabularx}{\linewidth}{@{}P{3.1cm}P{2.0cm}LP{1.7cm}P{1.7cm}@{}}
+\toprule
+\rowcolor{cHead}\textbf{Runtime} & \textbf{Trạm} & \textbf{Điều kiện ổn định} & \textbf{50} & \textbf{200} \\
+\midrule
+node, asyncio & event loop & $\lambda E[S_c] < 1$ & 1,0 & 1,0 \\
+py\_gil & GIL & $\lambda E[S_c] < 1$ & 1,0 & 1,0 \\
+node \textbar\ asyncio & pool \code{fs} 4 \textbar\ 8 & $0{,}05\,\lambda E[S_{io}] < 4 \mid 8$ & 1,6 \textbar\ 3,2 & 0,4 \textbar\ 0,8 \\
+bun, node\_cluster & pool \code{fs} 16 & $0{,}05\,\lambda E[S_{io}] < 16$ & 6,4 & 1,6 \\
+bun, node\_cluster, py\_nogil, spring, loom & 4 core & $\lambda E[S_c] < 4$ & 4,0 & 4,0 \\
+spring & 200 thread & $\lambda (E[S_c] + E[S_{io}]) < 200$ & 3,9 & 1,0 \\
+loom, $p_\text{pin}$ 0,01 \textbar\ 0,05 & 4 carrier & $\lambda (E[S_c] + p_\text{pin} E[S_{io}]) < 4$ & 2,7 \textbar\ 1,1 & 1,3 \textbar\ 0,4 \\
+mọi runtime & pool DB 50 & $0{,}19\,\lambda E[S_{io}] < 50$ & 5,3 & 1,3 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Hai hệ quả cần nhớ khi đọc phần sau:
+\begin{itemize}
+  \item Trạm \emph{giữ} tài nguyên suốt request (thread Tomcat, carrier bị pin) có thời gian chiếm gồm cả I/O, nên I/O dài làm giảm trần của \code{spring} nhưng không ảnh hưởng \code{loom}.
+  \item Với \code{io_mean} $= 200$~ms và $\lambda \ge 2$, pool DB 50 kết nối nghẽn ở \emph{mọi} runtime. Các ô đó đo pool DB chứ không đo mô hình thread, nên kết luận về mô hình thread ở I/O dài chỉ rút từ $\lambda \le 1{,}2$.
+\end{itemize}
+
+\subsection{Tính đáp ứng và năng suất theo tải}
+Hình~\ref{fig:latency} và~\ref{fig:goodput} cho độ trễ và goodput của 8 runtime theo $\lambda$ ở cả bốn tổ hợp \code{io_mean} $\times$ \code{cpu_cv2}. Bảng~\ref{tab:kq_tai} trích trường hợp cơ sở (\code{io_mean} $= 50$~ms, \code{cpu_cv2} $= 1$) cho một đại diện của mỗi cách tiếp cận.
+
+\hinh{ketqua_latency_theo_lambda.png}{Độ trễ trung bình theo tải của 5 hệ thống chính và 3 đối chứng (thang log, thanh lỗi là KTC 95\%)}{fig:latency}
+\hinh{ketqua_goodput_theo_lambda.png}{Goodput theo tải; đường xám là $X = \lambda$}{fig:goodput}
+
+\begin{table}[H]
+\centering
+\caption{Độ trễ trung bình $W$ (ms) và goodput $X$ (request/ms, trong ngoặc); \texttt{io\_mean} $= 50$~ms, \texttt{cpu\_cv2} $= 1$}
+\label{tab:kq_tai}
+\small
+\begin{tabularx}{\linewidth}{@{}P{1.0cm}LLLLL@{}}
+\toprule
+\rowcolor{cHead}$\boldsymbol{\lambda}$ & \textbf{node} & \textbf{py\_gil} & \textbf{bun} & \textbf{py\_nogil} & \textbf{loom} \\
+\rowcolor{cHead} & \textit{event loop} & \textit{kernel thread, GIL} & \textit{kernel thread} & \textit{kernel thread} & \textit{virtual thread} \\
+\midrule
+0,5 & 51,5 (0,49) & 51,5 (0,49) & 50,3 (0,49) & 50,2 (0,49) & 50,2 (0,49) \\
+0,9 & 62,8 (0,89) & 62,6 (0,89) & 50,2 (0,89) & 50,0 (0,89) & 50,0 (0,89) \\
+1,2 & 579 (0,55) & 579 (0,56) & 50,3 (1,19) & 50,0 (1,19) & 50,0 (1,19) \\
+2,0 & -- (0,00) & -- (0,00) & 50,9 (1,98) & 50,2 (1,98) & 50,2 (1,98) \\
+3,0 & -- (0,00) & -- (0,00) & 52,7 (2,97) & 50,8 (2,97) & 50,8 (2,97) \\
+3,5 & -- (0,00) & -- (0,00) & 56,4 (3,46) & 52,1 (3,46) & 52,2 (3,46) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Tải thấp: các mô hình gần trùng nhau.} Ở $\lambda = 0{,}5$ mọi runtime có $W \approx E[S_c] + E[S_{io}] \approx 51$~ms, chênh nhau dưới 1,5~ms. Đây là kết luận của lý thuyết hàng đợi, không phải lỗi cài đặt: khi hàng chờ gần như rỗng thì cách lập lịch không có gì để sắp xếp. Phần chênh 1,3~ms của event loop là thời gian chờ ở một server với $\rho = 0{,}5$, cùng bậc với $W_q = \rho/(\mu - \lambda) = 1$~ms của M/M/1.
+
+\paragraph{Điểm gãy của event loop và GIL.} \code{node}, \code{asyncio}, \code{py_gil} chỉ có một server CPU nên gãy quanh $\lambda = 1$, đúng như bảng~\ref{tab:gioihan}. Ở $\lambda = 0{,}9$ độ trễ tăng thêm khoảng 13~ms. Vượt qua 1, hàng chờ tăng không giới hạn: ở $\lambda = 1{,}2$ goodput chỉ còn 0,55 và 32\% request timeout; từ $\lambda = 2$ goodput về 0.
+
+\paragraph{Sụp đổ do tắc nghẽn (congestion collapse).} Goodput về 0 chứ không dừng ở trần 1 request/ms, vì server vẫn phục vụ những request mà client đã bỏ: event loop bận 100\% ($u_\text{cpu} = 1$) nhưng mọi phản hồi đều đến sau timeout 1\,000~ms. Ở \code{asyncio}, $\lambda = 2$, mỗi lần chạy có khoảng 2\,100 phản hồi đến muộn (\code{late_responses}), tức công việc vô ích. Mô hình không huỷ request phía server khi client timeout, giống server thực không có cơ chế huỷ.
+
+\paragraph{Các runtime dùng 4 core.} \code{bun}, \code{node_cluster}, \code{py_nogil}, \code{spring}, \code{loom} giữ $X \approx \lambda$ tới $\lambda = 3{,}5$ ($u_\text{cpu} \approx 0{,}88$). Trần lý thuyết 4 request/ms chưa đạt trong ma trận. Ở $\lambda = 3{,}5$, \code{bun} chậm hơn \code{py_nogil} khoảng 4~ms vì \code{bun} có \emph{bốn hàng đợi riêng} (mỗi Worker một event loop, request chia vòng tròn), còn \code{py_nogil} và \code{loom} có \emph{một hàng chung} cho 4 core. Hàng chung luôn chờ ít hơn hàng chia nhỏ ở cùng tải (M/M/4 so với 4 M/M/1).
+
+\subsection{Mức sử dụng và nút cổ chai}
+Bảng~\ref{tab:bottleneck} xác định trạm bão hoà đầu tiên cho từng runtime. Quan sát khớp với giới hạn dự kiến ở bảng~\ref{tab:gioihan}.
+
+\begin{table}[H]
+\centering
+\caption{Nút cổ chai quan sát được}
+\label{tab:bottleneck}
+\small
+\begin{tabularx}{\linewidth}{@{}P{3.2cm}P{2.6cm}L@{}}
+\toprule
+\rowcolor{cHead}\textbf{Runtime, điều kiện} & \textbf{Nút cổ chai} & \textbf{Bằng chứng} \\
+\midrule
+node, asyncio, py\_gil & event loop hoặc GIL & $u_\text{cpu}$ từ 0,91 ($\lambda = 0{,}9$) lên 1,00 ($\lambda = 1{,}2$) \\
+node, \code{io_mean} 200 & pool \code{fs} 4 thread & tỉ lệ timeout 0,9\% và 3,8\% ở $\lambda = 0{,}5$ và $0{,}9$, so với 0,4\% và 0,5\% ở asyncio (pool 8) \\
+spring, \code{io_mean} 200 & 200 thread Tomcat & ở $\lambda = 3$: $u_\text{cpu} = 0{,}25$ nhưng goodput chỉ 0,015; \code{spring_threads}: $u_\text{threads} = 1$ từ $\lambda = 2$ \\
+loom, py\_nogil, bun, node\_cluster, \code{io_mean} 200, $\lambda \ge 2$ & pool DB 50 & loom ở $\lambda = 3$: $u_\text{db} = 1{,}0$, 14\% timeout, trong khi $u_\text{cpu} = 0{,}74$ \\
+4 core, \code{io_mean} 50 & 4 core & $u_\text{cpu} = 0{,}88$ ở $\lambda = 3{,}5$, chưa bão hoà \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Ví dụ \code{spring} ở I/O dài cho thấy $u_\text{cpu}$ một mình có thể đánh lừa: CPU rảnh 75\% nhưng hệ thống đã sụp, vì nút cổ chai là số thread chứ không phải CPU.
+
+\subsection{Ảnh hưởng của CPU biến động mạnh}
+Với \code{cpu_cv2} $= 10$, khoảng 5\% request nặng (trung bình khoảng 10,5~ms) trong khi trung bình vẫn 1~ms. Bảng~\ref{tab:kq_cv2} so hai mức ở \code{io_mean} $= 50$~ms.
+
+\begin{table}[H]
+\centering
+\caption{Ảnh hưởng của \texttt{cpu\_cv2} (1 $\to$ 10), \texttt{io\_mean} $= 50$~ms}
+\label{tab:kq_cv2}
+\small
+\begin{tabularx}{\linewidth}{@{}P{2.4cm}P{2.2cm}P{1.2cm}LL@{}}
+\toprule
+\rowcolor{cHead}\textbf{Runtime} & \textbf{Lập lịch CPU} & $\boldsymbol{\lambda}$ & \textbf{\code{cpu_cv2} $= 1$} & \textbf{\code{cpu_cv2} $= 10$} \\
+\midrule
+asyncio & 1 server, FIFO & 0,9 & $W$ = 62,6 & $W$ = 116,5 \\
+py\_gil & 1 server, RR 5~ms & 0,9 & $W$ = 62,6 & $W$ = 91,5 \\
+asyncio & 1 server, FIFO & 1,2 & $X$ = 0,55 & $X$ = 0,54 \\
+py\_gil & 1 server, RR 5~ms & 1,2 & $X$ = 0,56 & $X$ = 0,87 \\
+\midrule
+py\_nogil & 4 core, RR 2,25~ms & 3,5 & $W$ = 52,1 & $W$ = 55,0 \\
+spring & 4 core, RR 2,25~ms & 3,5 & $W$ = 52,4 & $W$ = 57,7 \\
+loom & 4 carrier, FIFO & 3,5 & $W$ = 52,2 & $W$ = 62,0 \\
+bun & 4 hàng riêng, FIFO & 3,5 & $W$ = 56,4 & $W$ = 107,0 \\
+node\_cluster & 4 hàng riêng, FIFO & 3,5 & $W$ = 57,0 & $W$ = 108,1 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{CPU phân phối mũ: chia thời gian không đổi trung bình.} Với \code{cpu_cv2} $= 1$, hiệu theo cặp \code{py_nogil} $-$ \code{loom} (round-robin so với FIFO) không quá 0,06~ms ở mọi mức tải. Điều này đúng theo lý thuyết: trung bình của M/G/1-PS chỉ phụ thuộc trung bình thời gian phục vụ và bằng M/M/1-FIFO khi phục vụ có phân phối mũ. CRN làm các hiệu rất nhỏ này vẫn ``có ý nghĩa thống kê'', nhưng không có ý nghĩa thực tế.
+  \item \textbf{CPU biến động mạnh: head-of-line blocking.} Theo công thức Pollaczek--Khinchine, thời gian chờ của hàng FIFO tỉ lệ với $(1 + c^2)/2$, tức tăng khoảng 5,5 lần khi $c^2$ từ 1 lên 10. Ở event loop, độ trễ tăng từ 62,6 lên 116,5~ms tại $\lambda = 0{,}9$.
+  \item \textbf{Chia thời gian bảo vệ request ngắn.} \code{py_gil} và \code{asyncio} đều có một server, chỉ khác round-robin và FIFO. Ở $\lambda = 0{,}9$, \code{py_gil} có độ trễ thấp hơn 25~ms; ở $\lambda = 1{,}2$ (quá tải), \code{py_gil} giữ goodput 0,87 so với 0,54, vì request ngắn được vượt request nặng và kịp trước timeout. Trên 4 core, \code{py_nogil} (round-robin) nhanh hơn \code{loom} (FIFO, không chia thời gian theo JEP~444) $6{,}98 \pm 2{,}6$~ms ở $\lambda = 3{,}5$ (hiệu theo cặp, có ý nghĩa).
+  \item \textbf{Hàng đợi chia nhỏ chịu ảnh hưởng nặng nhất.} \code{bun} và \code{node_cluster} tăng gần gấp đôi độ trễ: một request nặng chặn cả hàng của Worker đó, trong khi bộ chia vòng tròn vẫn gửi request mới vào hàng đang bị chặn.
+\end{itemize}
+
+\subsection{Ảnh hưởng của I/O dài: blocking và non-blocking}
+So sánh quan trọng nhất là \code{spring} (platform thread, blocking) với \code{loom} (virtual thread, non-blocking). Hai mô hình có cùng 4 core, cùng pool DB, chỉ khác loại thread (bảng~\ref{tab:springloom}).
+
+\begin{table}[H]
+\centering
+\caption{\texttt{spring} và \texttt{loom} khi \texttt{io\_mean} $= 200$~ms, \texttt{cpu\_cv2} $= 1$}
+\label{tab:springloom}
+\small
+\begin{tabularx}{\linewidth}{@{}P{1.0cm}LLLLLL@{}}
+\toprule
+\rowcolor{cHead} & \multicolumn{3}{c}{\textbf{spring}} & \multicolumn{3}{c}{\textbf{loom}} \\
+\rowcolor{cHead}$\boldsymbol{\lambda}$ & $X$ & $W$ (ms) & timeout & $X$ & $W$ (ms) & timeout \\
+\midrule
+0,9 & 0,859 & 185,7 & 0,4\% & 0,860 & 185,3 & 0,4\% \\
+1,2 & 0,893 & 543,3 & 6,0\% & 1,144 & 188,1 & 0,5\% \\
+2,0 & 0,199 & 748,7 & 67,7\% & 1,646 & 215,9 & 10,0\% \\
+3,0 & 0,015 & 946,9 & 77,4\% & 2,341 & 193,9 & 14,3\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item Thread Tomcat bị giữ suốt request, kể cả lúc chờ I/O, nên mỗi thread bị chiếm khoảng $E[S_c] + E[S_{io}] = 201$~ms. Trần của \code{spring} là $200/201 \approx 1$ request/ms, và \code{spring} gãy ngay sau mức đó. \code{loom} nhả carrier khi chờ I/O nên carrier chỉ bận phần CPU; trần vẫn là 4 request/ms.
+  \item Với \code{io_mean} $= 50$~ms, trần của \code{spring} là 3,9 request/ms, cao hơn mọi mức tải đã thử, nên \code{spring} và \code{loom} cho kết quả gần trùng nhau khi \code{cpu_cv2} $= 1$ (hiệu theo cặp không quá 0,25~ms); khi \code{cpu_cv2} $= 10$ \code{spring} còn nhanh hơn nhờ chia thời gian. Lợi thế của virtual thread vì vậy phụ thuộc tỉ lệ thời gian chờ I/O so với thời gian CPU và số thread, đúng với động cơ của JEP~444.
+  \item Phần timeout 10--14\% của \code{loom} ở $\lambda \ge 2$ là do pool DB (bảng~\ref{tab:gioihan}), xuất hiện như nhau ở \code{py_nogil}; nó không liên quan đến mô hình thread.
+\end{itemize}
+
+\paragraph{Trần thread Tomcat.} Hình~\ref{fig:spring} cho thấy trần dịch chuyển tỉ lệ với số thread. Với \code{io_mean} $= 200$~ms: 50 thread (trần khoảng 0,25) đã sụp ở $\lambda = 0{,}9$; 200 thread gãy ở $\lambda = 1{,}2$; 400 thread vẫn giữ goodput 0,90 ở $\lambda = 2$, khi đã chạm cả trần thread (khoảng 2,0) lẫn pool DB (1,3). Với \code{io_mean} $= 50$~ms, 200 và 400 thread cho kết quả giống nhau; 50 thread sụp từ $\lambda = 2$.
+
+\hinh{spring_threads.png}{Goodput của \texttt{spring} theo số thread Tomcat}{fig:spring}
+
+\paragraph{Pool \code{fs} của Node.js.} Với \code{io_mean} $= 200$~ms, pool libuv 4 thread chỉ chịu được $\lambda = 0{,}4$. Từ $\lambda = 0{,}5$, phần request đọc file (5\%) xếp hàng và bắt đầu timeout, nên \code{node} có tỉ lệ timeout cao hơn \code{asyncio} (pool 8 thread): 3,8\% so với 0,5\% ở $\lambda = 0{,}9$. Tương tự, pool \code{fs} 16 thread của \code{bun} và \code{node_cluster} nghẽn từ $\lambda = 1{,}6$, làm goodput thấp hơn \code{py_nogil} ở $\lambda = 3{,}5$ (2,56 so với 2,71).
+
+\subsection{Hệ thống chính so với đối chứng}
+Mỗi đối chứng chỉ khác một hệ thống chính ở đúng một yếu tố. Bảng~\ref{tab:doichung} tóm tắt hiệu theo cặp (cùng seed).
+
+\begin{table}[H]
+\centering
+\caption{Hệ thống chính và đối chứng: hiệu độ trễ trung bình theo cặp (ms, $\pm$ KTC 95\%)}
+\label{tab:doichung}
+\small
+\begin{tabularx}{\linewidth}{@{}P{2.9cm}P{3.0cm}L@{}}
+\toprule
+\rowcolor{cHead}\textbf{Cặp} & \textbf{Yếu tố khác} & \textbf{Kết quả} \\
+\midrule
+node $-$ asyncio & pool \code{fs} 4 so với 8 thread & \code{io_mean} 50: $+0{,}12 \pm 0{,}10$ ở $\lambda = 0{,}9$, gần trùng; \code{io_mean} 200: goodput của \code{node} thấp hơn 0,036 request/ms (khoảng 4\%) ở $\lambda = 0{,}9$ do pool \code{fs} \\
+node\_cluster $-$ bun & process so với thread & $+0{,}58 \pm 0{,}15$ ở $\lambda = 3{,}5$; cùng cấu trúc 4 event loop, mô hình chưa có chi phí IPC và bộ nhớ của process \\
+py\_gil $-$ py\_nogil & bật GIL & $+12{,}6 \pm 3{,}1$ ở $\lambda = 0{,}9$; $+529 \pm 34$ ở $\lambda = 1{,}2$; từ $\lambda = 2$ \code{py_gil} sụp: GIL biến 4 core thành 1 server \\
+spring $-$ loom & platform thread so với virtual thread & \code{io_mean} 50, \code{cpu_cv2} 1: không quá 0,25 ở mọi $\lambda$; \code{cpu_cv2} 10: $-4{,}3 \pm 2{,}7$ ở $\lambda = 3{,}5$ (spring chia thời gian); \code{io_mean} 200: $+355 \pm 39$ ở $\lambda = 1{,}2$, goodput thấp hơn 0,25 request/ms \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Pinning của Loom và chi phí tạo thread}
+\paragraph{Pinning (\code{loom_pinning}).} Với JDK~24, kết quả giống hệt \code{loom} không pin, đúng với JEP~491. Với JDK~21, request bị pin giữ carrier cả lúc chờ I/O, và các mức gãy khớp với bảng~\ref{tab:gioihan}:
+\begin{itemize}
+  \item $p_\text{pin} = 0{,}01$: \code{io_mean} 50 vẫn ổn tới $\lambda = 2$ (độ trễ 61,3 so với 50,2~ms); \code{io_mean} 200 sụp ở $\lambda = 2$ (goodput 0,20, trần dự kiến 1,3).
+  \item $p_\text{pin} = 0{,}05$: \code{io_mean} 50 đã chậm ở $\lambda = 0{,}9$ (77,5~ms) và sụp ở $\lambda = 2$ (trần 1,1); \code{io_mean} 200 sụp ngay từ $\lambda = 0{,}5$ (goodput 0,09, 60\% timeout, trần 0,4).
+\end{itemize}
+Chỉ 5\% request bị pin đã đủ xoá lợi thế của virtual thread khi I/O dài: \code{loom} khi đó giống platform thread nhưng chỉ có 4 thread.
+
+\paragraph{Chi phí tạo thread (\code{py_thread_cost}).} \code{spawn_cost} là mức quét, không phải số đo. Với 0,2~ms mỗi request (20\% CPU trung bình), ảnh hưởng nhỏ ở tải thấp và lớn dần gần bão hoà, vì nó cộng thẳng vào nhu cầu CPU (điều kiện ổn định thành $\lambda (E[S_c] + s) < c$):
+\begin{itemize}
+  \item \code{py_nogil}, $\lambda = 3$: độ trễ 53,3 so với 50,8~ms; $u_\text{cpu}$ từ 0,75 lên 0,90.
+  \item \code{py_gil}, $\lambda = 0{,}7$: độ trễ 57,5 so với 52,8~ms; $u_\text{cpu}$ từ 0,71 lên 0,85.
+\end{itemize}
+
+\subsection{Các phân tích chưa có trong đợt chạy này}
+\begin{itemize}
+  \item \CHUALAM{\code{channel_mode_x_load} (blocking và non-blocking theo tải) và \code{fanout_mechanisms} (các cơ chế gom kết quả) chưa chạy lại trên mã hiện tại.}
+  \item \CHUALAM{\code{gil_compare}: chưa chạy bộ mô phỏng trên CPython bỏ GIL. Kỳ vọng metric mô phỏng giống hệt, chỉ thời gian thực thi của bộ mô phỏng khác.}
+  \item \CHUALAM{phân tích $2^k r$ và phân bổ biến thiên cho các factor chính.}
+\end{itemize}
+
+\subsection{Tổng hợp: so sánh ba cách tiếp cận}
+\begin{table}[H]
+\centering
+\caption{So sánh ba cách tiếp cận bất đồng bộ theo kết quả mô phỏng}
+\label{tab:tonghop}
+\small
+\begin{tabularx}{\linewidth}{@{}P{2.4cm}LLP{2.6cm}@{}}
+\toprule
+\rowcolor{cHead}\textbf{Cách tiếp cận} & \textbf{Điểm mạnh} & \textbf{Điểm yếu} & \textbf{Nút cổ chai} \\
+\midrule
+Event loop (asyncio, node) & chờ I/O không tốn thread, I/O dài không làm giảm trần & chỉ dùng 1 core: trần $1/E[S_c]$; head-of-line blocking khi CPU biến động; sụp goodput khi quá tải & event loop; pool \code{fs} khi I/O file dài \\
+Multi kernel thread (py\_nogil, spring, bun) & dùng đủ 4 core; chia thời gian giảm head-of-line blocking & thread bị giữ khi chờ I/O nên trần $= $ số thread $/ (E[S_c] + E[S_{io}])$; GIL đưa về 1 server; \code{bun} có hàng chia nhỏ & 4 core; số thread; GIL \\
+Multi virtual thread (loom) & dùng đủ 4 core và nhả carrier khi chờ I/O: tốt nhất khi I/O dài & không chia thời gian: chậm hơn \code{py_nogil} khi CPU biến động mạnh; pinning ở JDK~21 xoá lợi thế & 4 carrier; pool DB \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Với workload hướng I/O của bài (CPU 1~ms, I/O 50--200~ms), khả năng chịu tải xếp theo thứ tự: \code{loom} $\approx$ \code{py_nogil} $\ge$ \code{bun} $\approx$ \code{node_cluster} $\gg$ \code{node} $\approx$ \code{asyncio} $\approx$ \code{py_gil}. \code{spring} ngang nhóm đầu khi I/O ngắn nhưng tụt xuống nhóm cuối khi I/O dài.
+
+\nguon{analysis/report.py, analysis/out/report.md, results/raw/}
 
 % =============================================================================
 \section{Hạn chế và hướng phát triển}\label{sec:hanche}
 % =============================================================================
+\subsection{Hạn chế}
 \begin{itemize}
-  \item Chưa đo hệ thống thực nên chưa hiệu chỉnh tham số tốc độ và chưa validation bằng số đo.
-  \item Sự kiện chưa có độ ưu tiên (B11).
-  \item Lỗi giao tiếp mới có ở mức kịch bản, chưa có ở lớp nền.
-  \item Một số cơ chế giảng viên nêu chưa hiện thực: callback thuần, pub/sub qua \code{send()}/\code{recv()}, \code{StreamReader}/\code{StreamWriter}.
-  \item Chi phí tạo thread và chuyển ngữ cảnh chỉ là mức quét, chưa có số đo.
+  \item \textbf{Chưa đo hệ thống thực.} Mọi \code{cpu_scale}, \code{io_scale} bằng 1, nên các mô hình có cùng tốc độ thực thi. Kết quả so sánh \emph{cấu trúc hàng đợi} của các cách tiếp cận, không dự báo giá trị tuyệt đối của một hệ thống cụ thể, và chưa được validation bằng số đo.
+  \item \textbf{Một số mức factor là mức quét, không có số đo:} \code{io_mean} $= 200$~ms, \code{cpu_cv2} $= 10$, \code{spawn_cost}, \code{p_pin}, số thread 50 và 400.
+  \item \textbf{Pool DB lẫn vào kết quả ở I/O dài.} Với \code{io_mean} $= 200$~ms và $\lambda \ge 2$, pool DB 50 kết nối nghẽn ở mọi runtime; các ô đó không dùng để so sánh mô hình thread.
+  \item \textbf{Chưa mô hình hoá} chi phí chuyển ngữ cảnh, giới hạn số thread của hệ điều hành, chi phí IPC và bộ nhớ của process (nên \code{node_cluster} gần trùng \code{bun}), và việc huỷ request phía server khi client timeout.
+  \item \textbf{Phân tích đầu ra:} horizon 5\,000~ms, warm-up cố định 500~ms, 5 lần lặp; chưa xác định giai đoạn chuyển tiếp bằng đồ thị trung bình chạy; chưa làm $2^k r$ và phân bổ biến thiên.
+  \item \textbf{Công cụ:} sự kiện chưa có độ ưu tiên (B11); lỗi giao tiếp mới có ở mức kịch bản, chưa có ở lớp nền; né lỗi B1 bằng cách chọn độ rộng bucket an toàn chứ chưa vá LadderQueue.
+  \item \textbf{Cơ chế chưa hiện thực:} callback thuần, pub/sub qua \code{send()} và \code{recv()}, \code{StreamReader} và \code{StreamWriter}.
+  \item \textbf{Ma trận chưa chạy lại:} \code{channel_mode_x_load}, \code{fanout_mechanisms} và \code{gil_compare}.
+\end{itemize}
+
+\subsection{Hướng phát triển}
+\begin{itemize}
+  \item Hiện thực phần đo hệ thống thực trong \code{bench/}: đo thời gian phục vụ ở tải thấp để điền \code{cpu_scale}, \code{io_scale}, rồi so mô phỏng với số đo ở cùng $\lambda$.
+  \item Tách ma trận theo \code{io_mean}: ở I/O dài chỉ quét $\lambda \le 1{,}2$, hoặc tăng pool DB có nguồn, để kết quả không lẫn nghẽn pool; thêm mức $\lambda$ quanh 1,0 và 3,8 để vẽ rõ điểm gãy.
+  \item Thêm cơ chế huỷ request phía server khi client timeout, để so với hiện tượng sụp goodput.
+  \item Bổ sung độ ưu tiên sự kiện, lỗi giao tiếp ở lớp nền (\code{send(..., loss_prob=p)}) và các cơ chế còn thiếu.
+  \item Chạy \code{gil_compare} trên CPython 3.13t; làm phân tích $2^k r$ cho runtime, $\lambda$, \code{io_mean}, \code{cpu_cv2}.
 \end{itemize}
 
 % =============================================================================
 \section{Kết luận}
 % =============================================================================
-\TODO{tóm tắt các kết quả chính và so sánh ba cách tiếp cận bất đồng bộ}
+Nhóm đã xây dựng bộ mô phỏng sự kiện rời rạc trên bkitevsim với lớp giao tiếp non-blocking theo thời gian mô phỏng, xử lý 10 trong 11 lỗi của công cụ ở tầng của nhóm, và mô hình hoá năm hệ thống chính cùng ba đối chứng thuộc ba cách tiếp cận bất đồng bộ. Công cụ được validation với 6 mô hình hàng đợi có lời giải (69/70 phép so đạt). Các ma trận thí nghiệm chạy trên mã đã commit, có log thô, và cho kết quả giống hệt khi chạy lại trên hệ điều hành và phiên bản Python khác.
+
+Kết quả chính:
+\begin{enumerate}
+  \item Ở tải thấp và CPU phân phối mũ, mọi mô hình cho độ trễ gần như nhau (khoảng 51~ms). Đây là kết luận của lý thuyết hàng đợi, không phải lỗi cài đặt: khác biệt chỉ xuất hiện khi tải gần trần của một trạm, hoặc khi CPU biến động mạnh.
+  \item \textbf{Event loop} bị giới hạn bởi một server CPU: gãy quanh $\lambda = 1$ request/ms và sụp goodput về 0 khi quá tải. Bật GIL đưa Python đa thread về cùng giới hạn này.
+  \item \textbf{Multi kernel thread} dùng được 4 core, và chia thời gian làm giảm head-of-line blocking khi CPU biến động mạnh. Nhưng thread bị giữ trong lúc chờ I/O, nên với I/O dài trần của Spring 200 thread tụt về khoảng 1 request/ms.
+  \item \textbf{Multi virtual thread} kết hợp được cả hai: dùng đủ 4 core và không giữ thread khi chờ I/O, nên chịu tải tốt nhất khi I/O dài. Hai điểm yếu là không chia thời gian (chậm hơn \code{py_nogil} khoảng 7~ms ở $\lambda = 3{,}5$ khi CPU biến động mạnh) và pinning ở JDK~21: chỉ 5\% request bị pin đã đủ xoá lợi thế.
+  \item Nút cổ chai không phải lúc nào cũng là CPU: số thread, pool \code{fs} của libuv và pool DB đều có thể bão hoà trước, nên cần xét mức sử dụng của từng trạm chứ không chỉ $u_\text{cpu}$.
+\end{enumerate}
+
+Các kết luận trên là so sánh cấu trúc hàng đợi với cùng tốc độ thực thi. Để dự báo hiệu năng tuyệt đối của từng hệ thống, bước tiếp theo là đo hệ thống thực để hiệu chỉnh và validation mô hình.
 
 % =============================================================================
 \appendix
