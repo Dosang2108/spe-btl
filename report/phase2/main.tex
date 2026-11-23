@@ -1,0 +1,536 @@
+\documentclass[12pt,a4paper]{article}
+
+% =============================================================================
+%  DÀN Ý BÁO CÁO PHASE 2 -- BTL CO3007 ĐÁNH GIÁ HIỆU NĂNG HỆ THỐNG (HK261)
+%  Gói nộp theo mục 6.2 của đề: Spe-Ass-final-<GroupName>.zip
+%  Biên dịch: xelatex main.tex (chạy 2 lần để có mục lục)
+%  Quy ước: \TODO{...} là chỗ còn phải viết; \CHUALAM{...} là phần repo chưa làm.
+% =============================================================================
+
+% ---------------------------------------------------------------- Phông chữ ---
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T5]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{mathptmx}
+\else
+  \usepackage{fontspec}
+  \setmainfont{texgyretermes}[
+    Extension      = .otf,
+    UprightFont    = *-regular,
+    BoldFont       = *-bold,
+    ItalicFont     = *-italic,
+    BoldItalicFont = *-bolditalic]
+  \setmonofont{texgyrecursor}[
+    Extension      = .otf,
+    UprightFont    = *-regular,
+    BoldFont       = *-bold,
+    ItalicFont     = *-italic,
+    BoldItalicFont = *-bolditalic,
+    Scale          = 0.95]
+\fi
+\usepackage[vietnamese]{babel}
+
+% ------------------------------------------------------------- Trình bày ---
+\usepackage[a4paper,left=3cm,right=2cm,top=2.5cm,bottom=2.5cm,
+            headheight=15pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.25}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{3em}
+\usepackage{indentfirst}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=3pt}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[hidelinks,unicode]{hyperref}
+
+% ------------------------------------------------------------- Màu sắc ---
+\definecolor{cMain}{HTML}{1F5FA8}
+\definecolor{cNote}{HTML}{2E8B57}
+\definecolor{cHead}{HTML}{DCE6F2}
+\definecolor{cPass}{HTML}{1E7B34}
+\definecolor{cFail}{HTML}{B22222}
+\definecolor{cWarn}{HTML}{C9731A}
+
+% ------------------------------------------------------- Macro tiện ích ---
+\newcommand{\TODO}[1]{\textcolor{red}{[\textbf{TODO:} #1]}}
+\newcommand{\CHUALAM}[1]{\textcolor{cWarn}{[\textbf{Chưa làm:} #1]}}
+\newcommand{\DAT}{\textcolor{cPass}{\textbf{ĐẠT}}}
+\newcommand{\CHUADAT}{\textcolor{cFail}{\textbf{CHƯA ĐẠT}}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\nguon}[1]{\par\noindent{\small\textcolor{cNote}{Nguồn trong repo: \texttt{\detokenize{#1}}}}\par}
+
+% \hinh[độ rộng]{tên file trong figures/}{chú thích}{nhãn}
+\newcommand{\khungtrong}[2]{%
+  \fbox{\parbox[c][4cm][c]{\dimexpr#1-2\fboxsep-2\fboxrule\relax}{%
+    \centering\color{red}\small Chèn hình:\\[2pt]\texttt{\detokenize{#2}}}}}
+\newcommand{\hinh}[4][0.9\linewidth]{%
+  \begin{figure}[H]
+    \centering
+    \IfFileExists{figures/#2}%
+      {\includegraphics[width=#1]{figures/#2}}%
+      {\khungtrong{#1}{figures/#2}}%
+    \caption{#3}\label{#4}
+  \end{figure}}
+
+% ------------------------------------------------------ Mã nguồn Python ---
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{cMain}\bfseries,
+  commentstyle=\color{cNote}\itshape,
+  stringstyle=\color{cWarn},
+  numbers=left, numberstyle=\tiny\color{gray},
+  frame=single, rulecolor=\color{gray!60},
+  backgroundcolor=\color{gray!5},
+  breaklines=true, columns=fullflexible, keepspaces=true,
+  showstringspaces=false, tabsize=4, xleftmargin=1.5em}
+\renewcommand{\lstlistingname}{Đoạn mã}
+
+% ------------------------------------------- Khung terminal cho user manual ---
+\definecolor{cTermBg}{HTML}{F8FAFC}
+\definecolor{cTermBar}{HTML}{1E3A5F}
+\definecolor{cTermBorder}{HTML}{94A3B8}
+\definecolor{cTermText}{HTML}{1E293B}
+
+% \terminal{tiêu đề}{nội dung}{chú thích}{nhãn}
+\newcommand{\terminal}[4]{%
+  \begin{figure}[H]
+    \centering
+    \begin{tikzpicture}
+      \node[anchor=north west, text width=\dimexpr\linewidth-24pt\relax,
+        inner xsep=10pt, inner ysep=7pt, text=cTermText,
+        font={\ttfamily\scriptsize\linespread{1.12}\selectfont}, align=left]
+        (tbody) at (0,0) {#2};
+      \coordinate (tl) at ([yshift=16pt]tbody.north west);
+      \coordinate (hr) at (tbody.north east);
+      \begin{scope}[on background layer]
+        \fill[cTermBg, rounded corners=4pt] (tl) rectangle (tbody.south east);
+        \fill[cTermBar, rounded corners=4pt] (tl) rectangle (hr);
+        \fill[cTermBar] (tbody.north west) rectangle ([yshift=5pt]hr);
+        \draw[cTermBorder, line width=0.8pt, rounded corners=4pt]
+          (tl) rectangle (tbody.south east);
+      \end{scope}
+      \node[anchor=west, font=\ttfamily\scriptsize\bfseries, text=white, inner sep=0pt]
+        at ([xshift=10pt,yshift=8pt]tbody.north west) {#1};
+    \end{tikzpicture}
+    \caption{#3}\label{#4}
+  \end{figure}}
+
+% ---------------------------------------------------- Thông tin chung ---
+\newcommand{\truong}{TRƯỜNG ĐẠI HỌC BÁCH KHOA -- ĐHQG TP.HCM}
+\newcommand{\khoa}{KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH}
+\newcommand{\monhoc}{ĐÁNH GIÁ HIỆU NĂNG HỆ THỐNG (CO3007)}
+\newcommand{\tenbaocao}{BÁO CÁO BÀI TẬP LỚN -- PHASE 2\\[2pt]
+  HIỆN THỰC, THÍ NGHIỆM VÀ ĐÁNH GIÁ}
+\newcommand{\tendetai}{MÔ PHỎNG SỰ KIỆN RỜI RẠC CÁC HỆ THỐNG\\
+  CÓ HOẠT ĐỘNG BẤT ĐỒNG BỘ TRÊN BKITEVSIM:\\
+  EVENT LOOP, MULTI KERNEL THREAD VÀ MULTI VIRTUAL THREAD}
+\newcommand{\tendetaingan}{Mô phỏng hệ thống bất đồng bộ trên bkitevsim}
+\newcommand{\tennhom}{<GroupName>}
+
+% ------------------------------------------------------ Đầu / chân trang ---
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize CO3007 -- BTL Phase 2}
+\fancyhead[R]{\footnotesize \tendetaingan}
+\fancyfoot[C]{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\titleformat{\section}{\large\bfseries\color{cMain}}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\itshape}{\thesubsubsection.}{0.6em}{}
+
+\hypersetup{pdftitle={BTL CO3007 - Phase 2 - Mô phỏng hệ thống bất đồng bộ},
+            pdfauthor={Nhóm \tennhom}}
+
+% =============================================================================
+\begin{document}
+
+% =============================================================================
+%  TRANG BÌA (không ghi tên người)
+% =============================================================================
+\begin{titlepage}
+  \begin{tikzpicture}[remember picture,overlay]
+    \draw[cMain,line width=2pt]
+      ($(current page.north west)+(2.2cm,-1.6cm)$) rectangle
+      ($(current page.south east)+(-1.4cm,1.6cm)$);
+    \draw[cMain,line width=0.6pt]
+      ($(current page.north west)+(2.35cm,-1.75cm)$) rectangle
+      ($(current page.south east)+(-1.55cm,1.75cm)$);
+  \end{tikzpicture}
+
+  \centering
+  \setstretch{1.1}
+  {\large\bfseries \truong\par}
+  {\normalsize\bfseries \khoa\par}
+  \vspace{0.6cm}
+
+  \IfFileExists{figures/logo.png}%
+    {\includegraphics[height=4.0cm]{figures/logo.png}}%
+    {\fbox{\parbox[c][2.4cm][c]{3.8cm}{\centering\color{red}\small Chèn logo:\\
+      \texttt{figures/logo.png}}}}
+  \vspace{0.8cm}
+
+  {\large\bfseries\color{cMain} \monhoc\par}
+  \vspace{0.4cm}
+  {\large\bfseries \tenbaocao\par}
+  \vspace{1.0cm}
+
+  {\normalsize ĐỀ TÀI\par}
+  \vspace{0.2cm}
+  \begin{minipage}{0.9\linewidth}
+    \centering\large\bfseries \tendetai
+  \end{minipage}
+  \vspace{1.2cm}
+
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{@{}ll@{}}
+    \textbf{Nhóm:}      & \tennhom \\
+    \textbf{Học kỳ:}    & HK261 \\
+    \textbf{Tên file nộp:} & \texttt{Spe-Ass-final-\tennhom.zip} \\
+  \end{tabular}
+
+  \vfill
+  {\normalsize TP. Hồ Chí Minh, tháng 11 năm 2026\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+% =============================================================================
+\section*{Cách đọc báo cáo}
+\addcontentsline{toc}{section}{Cách đọc báo cáo}
+% =============================================================================
+Bảng dưới đây cho biết mỗi thành phần mà mục 6.2 của đề yêu cầu nằm ở đâu
+trong báo cáo, để người chấm chéo ở Phase 3 tra nhanh.
+
+\begin{table}[H]
+\centering
+\caption{Đối chiếu yêu cầu mục 6.2 với các phần của báo cáo}
+\label{tab:doi-chieu-62}
+\begin{tabularx}{\linewidth}{@{}P{5.2cm}LP{2.6cm}@{}}
+\toprule
+\rowcolor{cHead}\textbf{Yêu cầu của đề (6.2)} & \textbf{Phần trong báo cáo} & \textbf{Trạng thái} \\
+\midrule
+Bài nộp Phase 1             & Mục~\ref{sec:phase1} (tóm tắt) + file PDF Phase 1 đính kèm trong zip & có \\
+Sơ đồ kiến trúc và sơ đồ lớp & Mục~\ref{sec:kientruc} & cần vẽ hình \\
+Mô tả workload               & Mục~\ref{sec:workload} & có nội dung \\
+Mô tả thí nghiệm             & Mục~\ref{sec:thinghiem} & có cấu hình, chưa chạy v2 \\
+Validation và đánh giá       & Mục~\ref{sec:vv} và~\ref{sec:ketqua} & một phần \\
+User manual                  & Phụ lục~\ref{app:manual} & có \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =============================================================================
+\section{Tóm tắt Phase 1: đặc tả, metric và tham số}\label{sec:phase1}
+% =============================================================================
+\textit{Mục này chỉ nhắc lại ngắn gọn những gì đã chốt ở Phase 1 (bước 1--7 của
+quy trình 10 bước), chỗ nào đổi so với Phase 1 thì ghi rõ lý do. Bản đầy đủ
+nằm trong file PDF Phase 1 đi kèm.}
+
+\subsection{Mục tiêu và ranh giới hệ thống (bước 1)}
+\begin{itemize}
+  \item Đề hk261: dùng bkitevsim mô phỏng hệ thống có giao tiếp / hoạt động bất đồng bộ, rồi đo, đánh giá, báo cáo.
+  \item Ba cách tiếp cận bất đồng bộ theo hướng dẫn của giảng viên: event loop, multi kernel thread, multi virtual thread.
+  \item Năm hệ thống chính: Python asyncio, Node.js (event loop); Bun nhiều Worker, Python 3.13t bỏ GIL (multi kernel thread); Spring + Loom (multi virtual thread).
+  \item Ba mốc so sánh, mỗi mốc chỉ khác một điểm so với một hệ thống chính: Node.js cluster, Python có GIL, Spring tắt virtual thread.
+  \item Tách bạch hai phần: phần A là hệ thống thật, phần B là mô hình DES của chúng. Bộ mô phỏng viết bằng asyncio chỉ là cách hiện thực, không phải đối tượng so sánh.
+  \item \TODO{nêu rõ chỗ nào đã đổi so với Phase 1 (đề tài cũ, cách phân loại cũ) và vì sao đổi}
+\end{itemize}
+
+\subsection{Dịch vụ và kết quả (bước 2)}
+\begin{itemize}
+  \item Dịch vụ mẫu: một request gồm phần CPU, phần I/O (truy cập DB, đọc file) và trả lời cho client.
+  \item Kết quả có thể xảy ra: thành công, bị từ chối, hết giờ phía client, hết giờ chờ kết nối DB.
+\end{itemize}
+\nguon{models/runtimes/README.md, scenarios/loadgen.py}
+
+\subsection{Metric (bước 3)}
+\begin{itemize}
+  \item Phục vụ đúng: thông lượng $X$, độ trễ trung bình và p95, mức bận CPU / pool.
+  \item Phục vụ sai và không phục vụ được: tỉ lệ timeout, tỉ lệ bị từ chối $P_\text{block}$.
+  \item Metric hàng đợi: $L$, $L_q$, $W$, $W_q$, $U$; lưu ý cách đọc $u_\text{cpu}$ khác nhau giữa các runtime.
+  \item Quy tắc lấy mẫu: bỏ warm-up, mỗi lần lặp một giá trị, KTC 95\% theo phân phối $t$.
+\end{itemize}
+\nguon{analysis/metrics.md, common/stats.py}
+
+\subsection{Tham số hệ thống, workload, factor (bước 4--5)}
+\begin{itemize}
+  \item Bảng ánh xạ tham số hệ thống thật sang tham số hàng đợi cho 5 hệ thống chính và 3 mốc (kèm nguồn).
+  \item Factor chính: loại runtime, tải $\lambda$, \code{io_mean}, \code{cpu_cv2}; factor phụ: \code{p_pin}, \code{spawn_cost}, số thread Spring.
+  \item Tham số giữ cố định khi so sánh: \code{io_pool}, số core, seed.
+\end{itemize}
+\nguon{models/runtimes/README.md, experiments/configs/}
+
+\subsection{Kỹ thuật đánh giá (bước 6)}
+\begin{itemize}
+  \item Chính: mô phỏng DES trên bkitevsim.
+  \item Phụ: mô hình giải tích để kiểm chứng công cụ; đo hệ thống thật để hiệu chỉnh và đối chiếu (tuỳ chọn, xem mục~\ref{sec:hanche}).
+\end{itemize}
+
+% =============================================================================
+\section{Kiến trúc và sơ đồ lớp}\label{sec:kientruc}
+% =============================================================================
+\subsection{Kiến trúc tổng thể}
+\begin{itemize}
+  \item Tầng bkitevsim (của giảng viên, không chép vào zip): Event, LogicalProcess, Simulation, Dispatcher, LadderQueue.
+  \item Tầng của nhóm, đi từ dưới lên: \code{common/} (nạp bkitevsim, luồng ngẫu nhiên CRN, thống kê), \code{sim/} (lớp non-blocking, launcher), \code{models/} (hàng đợi, mạng Jackson, runtime), \code{scenarios/} (client, kịch bản), \code{experiments/}, \code{analysis/}.
+  \item Điểm chạy chung: \code{manage.py}.
+\end{itemize}
+\hinh{kien_truc_tong_the.png}{Kiến trúc phân tầng: bkitevsim và các module của nhóm}{fig:kientruc}
+\TODO{vẽ hình kiến trúc phân tầng}
+
+\subsection{Sơ đồ lớp}
+\begin{itemize}
+  \item Lớp nền DES: \code{NBEventLoop}, \code{NBProcess} (\code{send}, \code{recv} có timeout, \code{deliver}), \code{CausalityError}.
+  \item Mô hình hàng đợi: \code{Station} và 6 mô hình một hàng đợi, mạng Jackson.
+  \item Mô hình runtime: lớp cơ sở trong \code{base.py}; \code{EventLoopRuntime}; \code{KernelThreadRuntime}, \code{SpringPlatformThreads}; \code{SpringLoom}; hàng đợi tin nhắn; \code{registry.py}.
+  \item Kịch bản: client open-loop, kênh blocking / non-blocking, fan-out.
+\end{itemize}
+\hinh{so_do_lop.png}{Sơ đồ lớp các thành phần chính}{fig:solop}
+\TODO{vẽ sơ đồ lớp (có thể sinh từ code bằng pyreverse rồi chỉnh tay)}
+
+\subsection{Mô hình hàng đợi của từng cách tiếp cận}
+\begin{itemize}
+  \item Event loop: một server CPU FIFO, I/O gửi đi rồi quay lại hàng đợi; Node.js có pool libuv, asyncio có executor; cluster là $N$ bản song song.
+  \item Multi kernel thread: nhiều server CPU chia thời gian theo \code{quantum}; GIL là một trạm một server; Bun là nhiều Worker, mỗi Worker một event loop, dùng chung core.
+  \item Multi virtual thread: Loom chạy FIFO trên carrier thread, nhánh bị pin, giới hạn pool kết nối DB.
+\end{itemize}
+\hinh{mang_hang_doi_runtime.png}{Mạng hàng đợi của ba cách tiếp cận}{fig:runtime}
+\TODO{vẽ sơ đồ hàng đợi dạng hình (hiện mới có mô tả chữ)}
+
+\subsection{Luồng xử lý một request}
+\begin{itemize}
+  \item Request là một tác vụ asyncio trong TaskGroup của client; chờ trên future được giải quyết bởi event phản hồi hoặc event hết giờ, đều theo thời gian mô phỏng.
+  \item Sơ đồ tuần tự: client, runtime, CPU, I/O, phản hồi.
+\end{itemize}
+\hinh{luong_request.png}{Sơ đồ tuần tự xử lý một request}{fig:luong}
+
+\subsection{Đáp ứng yêu cầu mục 5.1 của đề}
+\begin{table}[H]
+\centering
+\caption{Các thành phần mục 5.1 và nơi hiện thực}
+\label{tab:yeucau51}
+\begin{tabularx}{\linewidth}{@{}P{4.2cm}LP{2.4cm}@{}}
+\toprule
+\rowcolor{cHead}\textbf{Thành phần} & \textbf{Cách làm} & \textbf{Trạng thái} \\
+\midrule
+Event queue theo timestamp và độ ưu tiên & sắp theo timestamp; độ ưu tiên chưa có vì \code{Event} gốc không có trường này (B11) & một phần \\
+Async task scheduler & \code{sim/nbloop.py} & có \\
+Completion notification & future được giải quyết khi event tới & có \\
+Synchronization, causality & kiểm tra nhân quả, \code{CausalityError} & có \\
+Vòng đời tác vụ & tạo, xong, huỷ, timeout; lỗi giao tiếp mới ở mức kịch bản & một phần \\
+Tách thời gian mô phỏng & timeout bằng event \code{__TIMER__} & có \\
+\code{gather}, \code{TaskGroup}, \code{as_completed}, \code{Future}, \code{Runner}, custom loop & \code{scenarios/fanout.py}, \code{sim/launch.py} & có \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Lỗi của bkitevsim và cách nhóm xử lý}
+\begin{itemize}
+  \item Tóm tắt B1--B11 (LadderQueue quay vòng, \code{wait_for} mất tín hiệu, giao event hai lần, timeout theo giờ thật, \code{EVENT_TIMEOUT_ERROR}, vòng import, thiếu độ ưu tiên, \ldots).
+  \item Nguyên tắc: không sửa thẳng code gốc, xử lý ở tầng của nhóm; giảng viên đã cho phép vá khi cần.
+  \item Mỗi lỗi có test tái hiện.
+\end{itemize}
+\nguon{sim/BUGS.md, tests/test_bkitevsim_bugs.py}
+
+% =============================================================================
+\section{Mô tả workload}\label{sec:workload}
+% =============================================================================
+\begin{itemize}
+  \item Client open-loop: request đến theo Poisson tốc độ $\lambda$, mỗi request là một tác vụ asyncio, timeout tính theo thời gian mô phỏng.
+  \item Nhu cầu CPU: phân phối mũ, hoặc H2 cân bằng khi \code{cpu_cv2} $> 1$.
+  \item Nhu cầu I/O: trung bình \code{io_mean}; xác suất gọi DB \code{p_db}, đọc file \code{p_fs}.
+  \item Kịch bản phụ: kênh blocking / non-blocking với buffer sức chứa $K$; fan-out so sánh \code{future}, \code{gather}, \code{as_completed}, \code{taskgroup} khi có mất phản hồi.
+  \item Horizon, warm-up, bộ seed và luồng ngẫu nhiên chung (CRN) để so sánh công bằng giữa các runtime.
+  \item \TODO{bảng giá trị workload cuối cùng dùng trong thí nghiệm}
+\end{itemize}
+\nguon{scenarios/loadgen.py, scenarios/channel.py, scenarios/fanout.py, common/rng.py}
+
+% =============================================================================
+\section{Mô tả thí nghiệm}\label{sec:thinghiem}
+% =============================================================================
+\subsection{Danh sách thí nghiệm}
+\begin{table}[H]
+\centering
+\caption{Các ma trận thí nghiệm}
+\label{tab:thinghiem}
+\begin{tabularx}{\linewidth}{@{}P{3.9cm}LP{2.4cm}@{}}
+\toprule
+\rowcolor{cHead}\textbf{Cấu hình} & \textbf{Mục đích} & \textbf{Trạng thái} \\
+\midrule
+\code{queue_validation} & kiểm chứng công cụ DES bằng 6 mô hình một hàng đợi và mạng Jackson & chưa chạy bản dài \\
+\code{runtime_compare_v2} & so sánh 5 hệ thống chính và 3 mốc theo $\lambda$, \code{io_mean}, \code{cpu_cv2} & chưa chạy \\
+\code{runtime_compare} (v1) & tham chiếu không chia thời gian & bản cũ bị loại \\
+\code{spring_threads} & ảnh hưởng số thread Tomcat & chưa chạy \\
+\code{loom_pinning} & ảnh hưởng tỉ lệ pin \code{p_pin} & chưa chạy \\
+\code{py_thread_cost} & ảnh hưởng chi phí tạo thread & chưa chạy \\
+\code{channel_mode_x_load} & blocking và non-blocking theo tải & \TODO{kiểm tra} \\
+\code{fanout_mechanisms} & so sánh các cơ chế gom kết quả & \TODO{kiểm tra} \\
+\code{gil_compare} & chạy cùng mô phỏng trên Python có GIL và bỏ GIL & chưa chạy lại \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Thiết kế thí nghiệm (bước 8)}
+\begin{itemize}
+  \item Factor và mức của từng ma trận; số lần lặp; cách chọn để có nhiều thông tin mà ít lần chạy.
+  \item Phân tích $2^k r$ cho các factor chính. \TODO{chốt mức factor và $r$}
+  \item Quy tắc ghi log: CSV thô và file \code{.meta.json} trong \code{results/raw/}, không sửa tay; lần chạy hỏng ghi lý do vào \code{results/EXCLUDED.md}.
+  \item Chỉ chạy chính thức trên code đã commit.
+\end{itemize}
+\nguon{experiments/configs/, experiments/run_matrix.py, results/EXCLUDED.md}
+
+% =============================================================================
+\section{Verification và validation}\label{sec:vv}
+% =============================================================================
+\subsection{Verification: làm có đúng thiết kế không}
+\begin{itemize}
+  \item Bộ test tự động chạy bằng \code{python manage.py test}; lần chạy gần nhất đạt 66/66 trên Python 3.12 có GIL. \TODO{chạy lại trên bản cuối, ghi số test và thời gian}
+  \item Kiểm tra nhất quán logic: nhân quả, bảo toàn công việc, cùng seed cho kết quả giống hệt khi chạy bằng \code{asyncio.run}, \code{Runner}, custom loop.
+  \item Phân tích trace của 3 demo gốc.
+  \item Test khẳng định các lỗi B1--B11 của bkitevsim vẫn còn.
+\end{itemize}
+
+\subsection{Validation công cụ DES}
+\begin{itemize}
+  \item So 6 mô hình M/M/1, M/M/1/K, M/M/$\infty$, M/M/n/n, M/M/c, M/M/c/K và mạng Jackson với công thức giải tích.
+  \item Bảng sai số tương đối và KTC 95\%. \CHUALAM{chạy bản horizon dài, 10 lần lặp, 2 mức tải}
+\end{itemize}
+
+\subsection{Validation mô hình runtime}
+\begin{itemize}
+  \item Trường hợp đặc biệt có lời giải: event loop khớp M/M/1, pool libuv khớp M/M/4, Spring khớp M/M/c và M/M/c/K, round-robin khớp M/G/1-PS, FIFO khớp Pollaczek--Khinchine.
+  \item Giải thích các cặp mô hình cho số gần trùng nhau và vì sao đó là đúng theo mô hình.
+\end{itemize}
+\nguon{tests/test_validation.py, tests/test_runtimes.py, docs/04-danh-sach-van-de.md (#9)}
+
+\subsection{Đối chiếu với hệ thống thật}
+\begin{itemize}
+  \item \CHUALAM{phần A (đo hệ thống thật) mới có quy trình; các hệ số \code{cpu_scale}, \code{io_scale} đang để 1.0}
+  \item Nếu không kịp: nêu rõ là hạn chế, mô hình chỉ so sánh cấu trúc hàng đợi.
+\end{itemize}
+
+% =============================================================================
+\section{Kết quả và đánh giá}\label{sec:ketqua}
+% =============================================================================
+\textit{Mọi con số trong mục này phải truy được về một file trong \code{results/raw/}.}
+\begin{itemize}
+  \item So sánh ba cách tiếp cận theo tải: độ trễ trung bình, p95, thông lượng, tỉ lệ timeout. \TODO{hình và bảng sau khi chạy v2}
+  \item Ảnh hưởng của I/O dài và CPU biến động mạnh (\code{io_mean}, \code{cpu_cv2}).
+  \item Hệ thống chính so với mốc: Node.js và cluster, bỏ GIL và có GIL, Loom và Spring thường.
+  \item Phân tích factor nào ảnh hưởng nhiều nhất (phân bổ biến thiên).
+  \item Blocking và non-blocking; các cơ chế fan-out.
+  \item GIL và không GIL: metric mô phỏng giống hệt, chỉ thời gian chạy thật khác.
+  \item Nhận xét, kết luận rút ra cho từng câu hỏi nghiên cứu.
+\end{itemize}
+\hinh{ketqua_latency_theo_lambda.png}{Độ trễ theo tải của 5 hệ thống chính và 3 mốc}{fig:latency}
+\nguon{analysis/summarize.py, analysis/out/}
+
+% =============================================================================
+\section{Hạn chế và hướng phát triển}\label{sec:hanche}
+% =============================================================================
+\begin{itemize}
+  \item Chưa đo hệ thống thật nên chưa hiệu chỉnh tham số tốc độ.
+  \item Event chưa có độ ưu tiên (B11).
+  \item Lỗi giao tiếp mới có ở mức kịch bản, chưa có ở lớp nền.
+  \item Một số cơ chế giảng viên nêu chưa làm: callback thuần, pub/sub qua \code{send()}/\code{recv()}, \code{StreamReader}/\code{StreamWriter}.
+  \item Chi phí tạo thread và chuyển ngữ cảnh chưa có số đo, chỉ là mức quét.
+\end{itemize}
+
+% =============================================================================
+\section{Kết luận}
+% =============================================================================
+\TODO{tóm tắt kết quả chính và trả lời câu hỏi nghiên cứu đặt ra ở Phase 1}
+
+% =============================================================================
+\appendix
+\section{User manual}\label{app:manual}
+% =============================================================================
+\subsection{Cài đặt}
+\begin{itemize}
+  \item Python $\geq$ 3.11 (nên dùng 3.13), không cần thư viện ngoài.
+  \item Đặt thư mục mã nguồn cạnh thư mục bkitevsim của giảng viên, hoặc đặt biến \code{BKITEVSIM_PATH}.
+  \item Kiểm tra bằng \code{python manage.py check} và \code{python manage.py test}.
+\end{itemize}
+
+\subsection{Các lệnh chính}
+\begin{table}[H]
+\centering
+\caption{Các lệnh của \texttt{manage.py}}
+\label{tab:lenh}
+\begin{tabularx}{\linewidth}{@{}P{6.3cm}L@{}}
+\toprule
+\rowcolor{cHead}\textbf{Lệnh} & \textbf{Việc} \\
+\midrule
+\code{samples}  & chạy 3 demo gốc của bkitevsim \\
+\code{test} / \code{verify} & toàn bộ test / bản nhanh \\
+\code{runtime --runtime main --lam 0.9} & mô phỏng 5 hệ thống chính (\code{all} thêm 3 mốc) \\
+\code{queue --model mmck ...} & một mô hình hàng đợi so với giải tích \\
+\code{network} & mạng Jackson so với giải tích \\
+\code{channel}, \code{fanout} & kịch bản non-blocking, fan-out \\
+\code{matrix <config>.json} & chạy ma trận thí nghiệm, ghi log thô \\
+\code{gil <config> --pythons ...} & so sánh GIL và không GIL \\
+\code{summarize <csv> --by <cột>} & bảng trung bình và KTC 95\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\terminal{PowerShell}{%
+PS> cd spe-btl\\
+PS> python manage.py check\\
+PS> python manage.py test\\
+PS> python manage.py runtime --runtime all --lam 0.9\\
+PS> python manage.py matrix experiments/configs/runtime\_compare\_v2.json\\
+PS> python manage.py summarize results/raw/<file>.csv --by runtime}%
+{Trình tự lệnh từ cài đặt đến tổng hợp kết quả}{fig:lenh}
+
+\subsection{Đọc kết quả}
+\begin{itemize}
+  \item Ý nghĩa các cột trong CSV, file \code{.meta.json} (phiên bản Python, commit, seed).
+  \item Các bẫy khi đọc metric, đặc biệt $u_\text{cpu}$.
+\end{itemize}
+\nguon{docs/03-huong-dan-doc-code.md}
+
+% =============================================================================
+\section{Truy vết yêu cầu đề sang mã nguồn}\label{app:truyvet}
+% =============================================================================
+\TODO{đưa bảng yêu cầu $\to$ file $\to$ trạng thái, bỏ cột người phụ trách}
+\nguon{docs/00-yeu-cau-de.md}
+
+% =============================================================================
+\section{Cấu trúc file nộp}\label{app:zip}
+% =============================================================================
+\begin{verbatim}
+Spe-Ass-final-<GroupName>.zip
+  Spe-Ass-Spec-<GroupName>.pdf     bài Phase 1
+  Spe-Ass-final-<GroupName>.pdf    báo cáo này
+  src/                             mã nguồn spe-btl (không kèm bkitevsim)
+  results/raw/                     log thô dùng trong báo cáo
+\end{verbatim}
+
+\end{document}

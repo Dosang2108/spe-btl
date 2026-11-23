@@ -166,7 +166,7 @@ python manage.py runtime --runtime all --lam 0.9 --reps 3      # thêm 3 mốc s
 python manage.py runtime --runtime all --lam 0.9 --cpu-cv2 10 --io-mean 200   # CPU biến thiên mạnh, I/O dài
 python manage.py runtime --runtime loom --lam 2 --launcher runner
 python manage.py runtime --config experiments/configs/runtime_compare.json   # v1: không chia thời gian (tham chiếu)
-python manage.py matrix experiments/configs/runtime_compare_v2.json          # 640 lần chạy
+python manage.py matrix experiments/configs/runtime_compare_v2.json          # 960 lần chạy
 python manage.py matrix experiments/configs/spring_threads.json              # 90 lần: spring x threads x io_mean x lam
 python manage.py matrix experiments/configs/loom_pinning.json                # 120 lần: loom x p_pin x jdk x io_mean x lam
 python manage.py matrix experiments/configs/py_thread_cost.json              # 120 lần: py_* x spawn_cost x lam

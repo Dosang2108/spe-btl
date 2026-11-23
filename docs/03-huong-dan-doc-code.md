@@ -220,7 +220,7 @@ Trước khi tin một con số, kiểm tra:
 ## 10. Thí nghiệm, log thô và phân tích
 
 ```
-python manage.py matrix experiments/configs/runtime_compare_v2.json   # chạy ma trận (640 lần), ghi results/raw/
+python manage.py matrix experiments/configs/runtime_compare_v2.json   # chạy ma trận (960 lần), ghi results/raw/
 python manage.py summarize "results/raw/runtime_compare_v2__*.csv" --by runtime,lam,io_mean,cpu_cv2 --metrics X,latency_mean,P_timeout
 ```
 

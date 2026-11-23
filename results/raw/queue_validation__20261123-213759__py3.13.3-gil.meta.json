@@ -1,0 +1,46 @@
+{
+  "csv": "queue_validation__20261123-213759__py3.13.3-gil.csv",
+  "git_commit": "1b7a9f6014401c0d91c77100976ada9c65e1b8da",
+  "git_dirty": false,
+  "config": {
+    "name": "queue_validation",
+    "description": "TV1/TV2 - Validation công cụ DES: chạy cả 6 mô hình một hàng đợi ở hai mức tải, so với công thức giải tích (models/queues/analytic.py; bảng so sánh sinh bằng analysis/report.py). Với c = 2: lam 0.5 cho rho = 0.5 ở M/M/1 (0.25 ở M/M/c), lam 0.9 cho rho = 0.9 ở M/M/1 (0.45 ở M/M/c). horizon 20000, warm-up 1000, 10 lần lặp (seed 1..10). Số lần chạy: 6 x 2 x 10 = 120.",
+    "scenario": "queue",
+    "fixed": {
+      "lam": 0.8,
+      "mu": 1.0,
+      "c": 2,
+      "K": 6,
+      "horizon": 20000,
+      "warmup": 1000
+    },
+    "factors": {
+      "model": [
+        "mm1",
+        "mm1k",
+        "mminf",
+        "mmnn",
+        "mmc",
+        "mmck"
+      ],
+      "lam": [
+        0.5,
+        0.9
+      ]
+    },
+    "replications": 10,
+    "seed0": 1
+  },
+  "runtime": {
+    "python": "3.13.3",
+    "implementation": "CPython",
+    "free_threaded_build": false,
+    "gil_enabled": true,
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "machine": {
+    "arch": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16
+  }
+}

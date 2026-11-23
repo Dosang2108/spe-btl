@@ -10,7 +10,7 @@ Kết quả được ghi vào `results/raw/<name>__<thời gian>__<python>.csv` 
 
 | File | Mục đích | Factor |
 |---|---|---|
-| `runtime_compare_v2.json` | **Ma trận chính mới**: so sánh có chia thời gian kernel thread (py_gil 5 ms, py_nogil và spring 2.25 ms), lộ trần thread và head-of-line blocking (vấn đề #9) | runtime × λ × io_mean × cpu_cv2 (640 lần chạy) |
+| `runtime_compare_v2.json` | **Ma trận chính mới**: so sánh có chia thời gian kernel thread (py_gil 5 ms, py_nogil và spring 2.25 ms), lộ trần thread và head-of-line blocking (vấn đề #9) | runtime × λ (6 mức) × io_mean × cpu_cv2 (960 lần chạy) |
 | `spring_threads.json` | Quét trần thread Tomcat của spring | spring × threads × io_mean × λ (90 lần chạy) |
 | `loom_pinning.json` | Quét pinning của loom | loom × p_pin × jdk × io_mean × λ (120 lần chạy) |
 | `py_thread_cost.json` | Quét chi phí tạo thread của py_* (mức quét, không có số đo) | py_* × spawn_cost × λ (120 lần chạy) |

@@ -12,6 +12,7 @@
     python manage.py matrix  <config.json> TV3/TV4: chạy ma trận thí nghiệm, ghi results/raw/
     python manage.py gil <config.json> --pythons <py1> <py2>   so sánh GIL / no-GIL
     python manage.py summarize <csv...> --by <cột>             TV4: bảng trung bình ± KTC 95%
+    python manage.py report [--figdir <thư mục>]               TV4: mọi bảng + hình của báo cáo từ results/raw/
 """
 from __future__ import annotations
 
@@ -82,6 +83,7 @@ COMMANDS = {
     "matrix": _module_main("experiments.run_matrix"),
     "gil": _module_main("experiments.gil_compare"),
     "summarize": _module_main("analysis.summarize"),
+    "report": _module_main("analysis.report"),
 }
 
 
