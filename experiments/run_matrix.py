@@ -46,6 +46,7 @@ def run_config(cfg: dict, out: str | None = None, quiet: bool = False) -> str:
     levels = [cfg["factors"][n] for n in names]
     combos = list(itertools.product(*levels))
     info = runtime_info()
+    git = git_state()   # lấy TRƯỚC khi chạy: file CSV mới ghi ra không được làm "dirty" chính lần chạy này
     rows = []
     total = len(combos) * cfg["replications"]
     k = 0
@@ -66,7 +67,7 @@ def run_config(cfg: dict, out: str | None = None, quiet: bool = False) -> str:
                 print(f"[{k}/{total}] {factors} seed={seed}  ({wall:.2f}s)")
     path = out or raw_path(cfg["name"])
     write_rows(path, rows)
-    meta = write_meta(path, cfg, info)
+    meta = write_meta(path, cfg, info, git)
     if not quiet:
         print(f"Đã ghi {len(rows)} dòng vào {path}")
         print(f"Thông tin lần chạy (commit, cấu hình, máy): {meta}")
@@ -81,16 +82,29 @@ def _git(*args: str) -> str:
         return ""
 
 
-def write_meta(csv_path: str, cfg: dict, info: dict) -> str:
+def git_state() -> dict:
+    """Commit hiện tại và có thay đổi chưa commit trong CODE không.
+
+    Bỏ qua results/raw/ (log thô do script ghi, kể cả các ma trận khác đang chạy song song) và report/ (báo cáo
+    LaTeX, không ảnh hưởng mô phỏng); tính vào thì mọi lần chạy đều thành "dirty".
+    """
+    return {
+        "git_commit": _git("rev-parse", "HEAD") or "unknown",
+        "git_dirty": bool(_git("status", "--porcelain", "--", ".", ":(exclude)results/raw", ":(exclude)report")),
+    }
+
+
+def write_meta(csv_path: str, cfg: dict, info: dict, git: dict | None = None) -> str:
     """Ghi <csv>.meta.json: commit, có thay đổi chưa commit không, cấu hình đầy đủ, Python/GIL, CPU.
 
     Kế hoạch nhóm yêu cầu mỗi lần chạy ghi đủ commit hash, cấu hình, seed, phiên bản Python, GIL, máy.
-    Không ghi tên máy hay tên người dùng.
+    Không ghi tên máy hay tên người dùng. git: kết quả git_state() lấy lúc BẮT ĐẦU chạy.
     """
+    git = git or git_state()
     meta = {
         "csv": os.path.basename(csv_path),
-        "git_commit": _git("rev-parse", "HEAD") or "unknown",
-        "git_dirty": bool(_git("status", "--porcelain")),
+        "git_commit": git["git_commit"],
+        "git_dirty": git["git_dirty"],
         "config": cfg,
         "runtime": info,
         "machine": {"arch": platform.machine(), "processor": platform.processor(), "cpu_count": os.cpu_count()},
