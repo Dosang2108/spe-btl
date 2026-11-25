@@ -179,7 +179,7 @@ python manage.py matrix experiments/configs/py_thread_cost.json              # 1
 - [ ] TV2: chạy `py_thread_cost.json` (quét `spawn_cost`); số đo chi phí tạo thread thật để `bench/` (vấn đề #23).
 - [ ] TV3: quét `threads` của bun (1, 2, 4, 8) để thấy tác động khi số thread vượt số core.
 - [ ] TV2, TV3: điền `cpu_scale`, `io_scale`, `pool_size` từ số đo hệ thống thật (phần A, `bench/`); trước khi có số đo, giữ bằng 1.0 và ghi rõ trong báo cáo.
-- [ ] TV4: chốt mức factor và số lần lặp của `runtime_compare_v2.json` (và ba file nhỏ) trước khi chạy thí nghiệm chính; `runtime_compare.json` (v1) giữ làm tham chiếu không chia thời gian. Chưa chạy ma trận nào của v2.
+- [x] TV4: chốt mức factor và số lần lặp của `runtime_compare_v2.json` (và ba file nhỏ) trước khi chạy thí nghiệm chính; `runtime_compare.json` (v1) giữ làm tham chiếu không chia thời gian. Đã chạy v2 (960 lần) trên `1b7a9f6` ngày 23/11 và chạy lại trên `c5172e8` ngày 25/11 (sau khi sửa B11): hai lần trùng khớp từng ô.
 
 ## Nguồn
 
