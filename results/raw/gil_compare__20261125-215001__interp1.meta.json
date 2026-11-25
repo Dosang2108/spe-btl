@@ -1,0 +1,40 @@
+{
+  "csv": "gil_compare__20261125-215001__interp1.csv",
+  "git_commit": "a516b70c747e0e182be476baa89de9443aafcd8c",
+  "git_dirty": false,
+  "config": {
+    "name": "gil_smoke",
+    "description": "Cấu hình nhỏ để so sánh GIL / no-GIL nhanh: metric mô phỏng phải giống hệt, chỉ thời gian chạy thật được phép khác.",
+    "scenario": "fanout",
+    "fixed": {
+      "n": 3,
+      "lam": 0.3,
+      "mu_s": 1.0,
+      "mu_c": 5.0,
+      "p_loss": 0.05,
+      "timeout": 8.0,
+      "horizon": 5000,
+      "warmup": 500
+    },
+    "factors": {
+      "mech": [
+        "gather",
+        "as_completed"
+      ]
+    },
+    "replications": 3,
+    "seed0": 1
+  },
+  "runtime": {
+    "python": "3.13.3",
+    "implementation": "CPython",
+    "free_threaded_build": true,
+    "gil_enabled": false,
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "machine": {
+    "arch": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16
+  }
+}

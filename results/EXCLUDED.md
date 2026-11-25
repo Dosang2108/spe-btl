@@ -7,3 +7,7 @@
 | `raw/loom_pinning__20261123-214548__py3.13.3-gil.csv` | 23/11/2026 | `git_dirty: true`: bắt đầu khi `manage.py` và tài liệu có thay đổi chưa commit (không đụng mô phỏng, nhưng không tái lập chính xác được). Đã chạy lại trên commit `75d7676`. |
 | `raw/py_thread_cost__20261123-215156__py3.13.3-gil.csv` | 23/11/2026 | Như trên (`git_dirty: true`). Đã chạy lại trên commit `75d7676`. |
 | `raw/py_thread_cost__20261123-231538__py3.13.3-gil.csv` | 23/11/2026 | `git_dirty: true`: bắt đầu khi `results/EXCLUDED.md` có thay đổi chưa commit. Chạy lại sau khi commit. |
+| `raw/channel_mode_x_load__20261125-214005__py3.13.3-gil.csv` | 25/11/2026 | `git_dirty: true`: chạy trước khi commit phần sửa B11 và `scenarios/mechanisms.py`. Đã chạy lại trên commit `a516b70`; mọi metric giống hệt (trừ `run_wall_s`). |
+| `raw/fanout_mechanisms__20261125-214210__py3.13.3-gil.csv` | 25/11/2026 | `git_dirty: true`: chạy trước khi commit phần sửa B11 và `scenarios/mechanisms.py`. Đã chạy lại trên commit `a516b70`; mọi metric giống hệt (trừ `run_wall_s`). |
+| `raw/gil_compare__20261125-213919__interp0.csv` | 25/11/2026 | `git_dirty: true`: chạy trước khi commit phần sửa B11 và `scenarios/mechanisms.py`. Đã chạy lại trên commit `a516b70`; mọi metric giống hệt (trừ `run_wall_s`). |
+| `raw/gil_compare__20261125-213919__interp1.csv` | 25/11/2026 | `git_dirty: true`: chạy trước khi commit phần sửa B11 và `scenarios/mechanisms.py`. Đã chạy lại trên commit `a516b70`; mọi metric giống hệt (trừ `run_wall_s`). |
