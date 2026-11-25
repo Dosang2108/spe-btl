@@ -32,7 +32,7 @@ Câu hỏi còn có thể hỏi thầy nếu nhóm chưa chắc: B2, B4. B1 đã
 | B8 | Nhẹ | `core/logical_coProcess.py:111` | `context_switches` không bao giờ tăng | quan sát log |
 | B9 | Thiết kế | `core/logical_coProcess.py:428, 439, 458` | chỉ nhường quyền 3 lần rồi coi như các LP đã chạy xong | xem bên dưới |
 | B10 | Thiết kế | `core/logical_coProcess.py:351` | lỗi trong `handle_event` chỉ ghi log, không dừng mô phỏng | xem bên dưới |
-| B11 | Trung bình | `core/event.py:22` | `Event` không có trường độ ưu tiên, trái mục 5.1 của đề | `test_B11_*` |
+| B11 | Trung bình | `core/event.py:22` | `Event` không có trường độ ưu tiên, trái mục 5.1 của đề (đã xử lý ở `sim/nbloop.py`) | `test_B11_*`, `TestPriority` |
 
 ## B1. LadderQueue quay vòng và lấy event sai thứ tự
 
@@ -95,4 +95,4 @@ Câu hỏi còn có thể hỏi thầy nếu nhóm chưa chắc: B2, B4. B1 đã
 
 - Mục 5.1 của đề yêu cầu event queue sắp theo **timestamp và độ ưu tiên**. `Event` (dataclass `order=True`) chỉ có `timestamp, sender_id, receiver_id, event_type, payload, event_id`; LadderQueue chỉ sắp theo timestamp.
 - Hệ quả: không có cách nào chỉ định event nào được giao trước khi hai event cùng timestamp.
-- **Nhóm xử lý:** chưa có. TV1 cần chọn cách thêm độ ưu tiên ở tầng của nhóm (kế thừa hoặc khoá sắp xếp riêng trong `sim/`), không sửa code của thầy. Các mô hình runtime hiện không cần độ ưu tiên: buffer tin nhắn là FIFO.
+- **Nhóm xử lý (25/11/2026):** sửa ở tầng của nhóm, không sửa code của thầy. `NBProcess.send()` gắn thêm thuộc tính `priority` cho mỗi `Event` (tham số `priority`, hoặc bảng `PRIORITY` của lớp theo loại event, mặc định `DEFAULT_PRIORITY = 0`). `NBEventLoop._deliver_current_events()` lấy hết event tới hạn thành một lô và sắp ổn định theo độ ưu tiên trước khi giao; event cùng mức giữ thứ tự đưa vào. Khi không đặt ưu tiên, thứ tự giao giống hệt trước, nên các ma trận đã chạy không đổi. Test: `tests/test_nbloop.py::TestPriority` (5 test, gồm trường hợp phản hồi và timeout trùng đúng một thời điểm). `test_B11_*` vẫn giữ để ghi nhận lỗi của `Event` gốc.
