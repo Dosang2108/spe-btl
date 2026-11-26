@@ -1,4 +1,4 @@
-"""Lớp giao tiếp non-blocking chạy trên BkSysCoEventLoop của bkitevsim (TV1 phụ trách).
+"""Lớp giao tiếp non-blocking chạy trên BkSysCoEventLoop của bkitevsim.
 
 Đáp ứng các yêu cầu mục 5.1 của đề:
   - Event queue          : dùng lại hàng đợi LadderQueue của BkSysCoEventLoop.

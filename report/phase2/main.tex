@@ -378,7 +378,7 @@ Tách thời gian mô phỏng khỏi thời gian thực & timeout là sự kiệ
   \item Mô phỏng trạng thái dừng (steady-state); loại bỏ giai đoạn chuyển tiếp (transient removal) bằng cách xoá dữ liệu ban đầu (initial data deletion): chỉ tính các job đến sau thời điểm warm-up.
   \item Ước lượng phương sai bằng các lần lặp độc lập (independent replications); mỗi lần lặp cho một giá trị trung bình, khoảng tin cậy 95\% theo phân phối $t$.
   \item Thiết kế $2^k r$ cho các factor chính và phân bổ biến thiên (allocation of variation) để xác định factor ảnh hưởng nhiều nhất. \TODO{chốt $k$, $r$}
-  \item Ghi log: CSV thô kèm \code{.meta.json} (commit, phiên bản Python, seed) trong \code{results/raw/}; chỉ dùng lần chạy trên mã đã commit; lần chạy bị loại ghi lý do trong \code{results/EXCLUDED.md}.
+  \item Ghi log: CSV thô kèm \code{.meta.json} (commit, phiên bản Python, seed) trong \code{results/raw/}; chỉ dùng lần chạy trên mã đã commit (\code{git\_dirty = false}).
 \end{itemize}
 \nguon{experiments/configs/, experiments/run_matrix.py, common/stats.py, analysis/report.py}
 
@@ -411,7 +411,7 @@ Tách thời gian mô phỏng khỏi thời gian thực & timeout là sự kiệ
 
 \subsection{So với hệ thống thực}
 \begin{itemize}
-  \item \CHUALAM{chưa chạy và đo hệ thống thực; mới có quy trình đo trong \code{bench/}}
+  \item \CHUALAM{chưa chạy và đo hệ thống thực}
   \item Hệ quả: mô hình chỉ so sánh được cấu trúc hàng đợi của các cách tiếp cận, chưa dự báo được giá trị tuyệt đối.
 \end{itemize}
 
@@ -420,7 +420,7 @@ Tách thời gian mô phỏng khỏi thời gian thực & timeout là sự kiệ
   \item Kiểm tra các xu hướng kỳ vọng: event loop bão hoà khi CPU một luồng đầy, platform thread chạm trần số thread khi I/O dài, chia thời gian có lợi khi CPU biến động mạnh.
   \item Giải thích các cặp mô hình cho kết quả gần trùng nhau và vì sao điều đó đúng theo mô hình.
 \end{itemize}
-\nguon{docs/04-danh-sach-van-de.md (#9)}
+\nguon{models/runtimes/README.md}
 
 % =============================================================================
 \section{Kết quả và đánh giá}\label{sec:ketqua}
@@ -506,13 +506,13 @@ PS> python manage.py report --figdir report/phase2/figures}%
   \item Ý nghĩa các cột trong CSV và file \code{.meta.json}.
   \item Những điểm dễ đọc sai, nhất là $u_\text{cpu}$ và $L_q$ khi có chia thời gian.
 \end{itemize}
-\nguon{docs/03-huong-dan-doc-code.md}
+\nguon{docs/huong-dan-doc-code.md}
 
 % =============================================================================
 \section{Truy vết yêu cầu đề sang mã nguồn}\label{app:truyvet}
 % =============================================================================
 \TODO{bảng yêu cầu $\to$ file $\to$ trạng thái, bỏ cột người phụ trách}
-\nguon{docs/00-yeu-cau-de.md}
+\nguon{README.md}
 
 % =============================================================================
 \section{Cấu trúc gói nộp}\label{app:zip}

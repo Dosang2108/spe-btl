@@ -1,4 +1,4 @@
-"""Verification lớp non-blocking sim/nbloop.py (TV1): các yêu cầu mục 5.1 của đề."""
+"""Verification lớp non-blocking sim/nbloop.py: các yêu cầu mục 5.1 của đề."""
 import asyncio
 import time
 import unittest

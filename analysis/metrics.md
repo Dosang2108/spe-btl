@@ -1,4 +1,4 @@
-# Định nghĩa metric (bản nháp, TV4 hoàn thiện cho Phase 1)
+# Định nghĩa metric
 
 Khung chọn metric theo slide PE3:
 - **Phục vụ đúng:** thời gian (responsiveness), tốc độ (productivity), tài nguyên (utilization).

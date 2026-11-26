@@ -1,4 +1,4 @@
-"""Multi kernel thread: Bun (nhiều Worker), Python bỏ GIL (3.13t), Python có GIL, Spring tắt virtual thread (TV2, TV3).
+"""Multi kernel thread: Bun (nhiều Worker), Python bỏ GIL (3.13t), Python có GIL, Spring tắt virtual thread.
 
 Đơn vị thời gian: ms. Nguồn của từng giả định ghi trong models/runtimes/README.md (mục "Giả định").
 Điểm chung: nhiều kernel thread do hệ điều hành lập lịch, cùng chia `cores` core (trạm c = cores).
@@ -28,7 +28,7 @@ Round-robin chỉ có ở mode="blocking" và SpringPlatformThreads; Bun (mode="
        spawn_cost (ms CPU, mặc định 0): chỉ khi mỗi request một thread MỚI (threads=None). Thread phải được
        tạo xong rồi mới chạy code xử lý, nên chi phí cộng vào lượt CPU ĐẦU của request (cùng một lần hold,
        trên cùng trạm CPU: GIL với gil=True, core với gil=False). KHÔNG nhân cpu_scale: đây là chi phí tuyệt
-       đối của OS và runtime (sẽ đo riêng ở bench/, vấn đề #23), còn cpu_scale hiệu chỉnh tốc độ chạy code ứng
+       đối của OS và runtime (cần đo riêng trên hệ thống thật), còn cpu_scale hiệu chỉnh tốc độ chạy code ứng
        dụng; nhân cả hai là tính trùng hiệu chỉnh. Thread pool (threads=N) dùng lại thread nên không có chi
        phí này. Xấp xỉ: thật ra thread chính gọi Thread.start() nên chi phí nằm trên thread chính, và còn
        chi phí bộ nhớ stack, huỷ thread; mô hình gộp thành một lượng CPU cố định ở đầu request.

@@ -9,7 +9,7 @@ Mọi chỗ dẫn `file:dòng` ứng với commit đã có tài liệu này; n�
 Repo dùng **bộ mô phỏng sự kiện rời rạc (DES) bkitevsim của thầy** để mô phỏng các hệ thống bất đồng bộ theo ba cách tiếp cận thầy nêu: **event loop** (Python asyncio, Node.js), **multi kernel thread** (Bun nhiều Worker, Python bỏ GIL, Spring tắt virtual thread), **multi virtual thread** (Spring + Loom). Mỗi hệ thống được mô hình thành một **mạng hàng đợi**: request đi qua các trạm (event loop, core, thread pool, pool kết nối DB, trạm trễ I/O). Một client open-loop sinh request theo Poisson, đo độ trễ, thông lượng, tỉ lệ lỗi. Trước khi tin mô hình hệ thống, công cụ DES được kiểm chứng bằng 6 mô hình hàng đợi và mạng Jackson có lời giải giải tích.
 
 Phân biệt hai khái niệm (thầy nhấn mạnh trên diễn đàn):
-- **Hệ thống thật**: Node.js, Bun, Spring Loom chạy thật (phần `bench/`, chưa có code).
+- **Hệ thống thật**: Node.js, Bun, Spring Loom chạy thật (chưa đo).
 - **Mô phỏng**: mô hình hàng đợi của các hệ thống đó chạy trên bkitevsim. Bộ mô phỏng được viết bằng asyncio chỉ là cách hiện thực; điều đó không làm mô hình nào trở thành "asyncio".
 
 ## 2. Cài đặt và chạy thử
@@ -29,7 +29,7 @@ python manage.py test                      # toàn bộ test, khoảng 110 giây
 python manage.py runtime --runtime all --lam 0.9 --reps 3
 ```
 
-Lệnh cuối chạy cả 8 mô hình, mỗi mô hình 3 lần lặp, in bảng `trung bình ± nửa độ rộng KTC 95%`. Mặc định workload và tham số runtime lấy từ `experiments/configs/runtime_compare_v2.json` (bật chia thời gian của kernel thread); dòng đầu in ra file cấu hình đang dùng. Ghi đè bằng cờ, ví dụ `--io-mean 200 --cpu-cv2 10`; `--config experiments/configs/runtime_compare.json` để dùng v1 (không chia thời gian, tham chiếu); `--config none` để dùng mặc định trong `models/runtimes/registry.py`.
+Lệnh cuối chạy cả 8 mô hình, mỗi mô hình 3 lần lặp, in bảng `trung bình ± nửa độ rộng KTC 95%`. Mặc định workload và tham số runtime lấy từ `experiments/configs/runtime_compare_v2.json` (bật chia thời gian của kernel thread); dòng đầu in ra file cấu hình đang dùng. Ghi đè bằng cờ, ví dụ `--io-mean 200 --cpu-cv2 10`; `--config none` để dùng mặc định trong `models/runtimes/registry.py`.
 
 Bảng lệnh đầy đủ ở `README.md`, mục "Lệnh chính".
 
@@ -42,10 +42,11 @@ Bảng lệnh đầy đủ ở `README.md`, mục "Lệnh chính".
 | `models/queues/` | 6 mô hình một hàng đợi + công thức giải tích (`analytic.py`) | kiểm chứng công cụ DES |
 | `models/network/` | mạng Jackson 2 trạm | kiểm chứng mạng hàng đợi |
 | `models/runtimes/` | mô hình 8 hệ thống (+ `mq`) | phần chính của bài |
-| `scenarios/` | `loadgen.py` client open-loop (kịch bản chính); `channel.py` blocking/non-blocking; `fanout.py` gather/as_completed/TaskGroup | muốn hiểu workload và cách đo |
+| `scenarios/` | `loadgen.py` client open-loop (kịch bản chính); `channel.py` blocking/non-blocking; `fanout.py` gather/as_completed/TaskGroup; `mechanisms.py` callback, pub/sub, stream | muốn hiểu workload và cách đo |
 | `experiments/` | file cấu hình thí nghiệm, `run_matrix.py`, `gil_compare.py` | chạy thí nghiệm có lưu log |
 | `results/raw/` | CSV thô và `.meta.json`; **không sửa tay** | phân tích |
-| `analysis/` | `metrics.md` định nghĩa metric, `summarize.py` bảng KTC 95% | viết báo cáo |
+| `analysis/` | `metrics.md` định nghĩa metric, `summarize.py` bảng KTC 95%, `report.py` bảng và hình cho báo cáo | viết báo cáo |
+| `report/phase2/` | LaTeX báo cáo Phase 2 | viết báo cáo |
 | `tests/` | verification và validation | kiểm tra code còn đúng |
 
 ## 4. Lõi mô phỏng: thời gian mô phỏng chạy thế nào
@@ -159,13 +160,13 @@ Sơ đồ hàng đợi chi tiết, bảng tham số có nguồn và giả địn
 RR 2,25 ms và 5 ms chỉ có khi bật `quantum` (file `runtime_compare_v2.json`; mặc định của `registry.py` là `None` = FIFO). Nguồn: GIL nhả theo `sys.getswitchinterval()` = 5 ms; Linux EEVDF với 4 core có lát 0,75 ms × (1 + ilog2 4) = 2,25 ms; JEP 444 nói scheduler của virtual thread không chia thời gian; Node.js chạy callback tới khi xong (chi tiết ở `models/runtimes/README.md`).
 
 **Hệ quả cần hiểu trước khi đọc kết quả:**
-- Với `runtime_compare.json` (v1, không bật quantum) một số cặp cho kết quả **giống hệt từng chữ số** cùng seed, vì cấu trúc trùng nhau:
+- Khi tắt chia thời gian (`quantum = None`, như cấu hình v1 trước đây) một số cặp cho kết quả **giống hệt từng chữ số** cùng seed, vì cấu trúc trùng nhau:
   - `py_nogil` ≡ `loom`: thread không giới hạn, 4 core, chờ I/O không chiếm core, đó đúng là cấu trúc của virtual thread.
   - `py_gil` ≡ `node` (≈ `asyncio`): GIL là 1 server CPU FIFO, giống một event loop.
   - `spring` ≈ `loom` khi 200 thread chưa bị dùng hết (I/O ngắn). Với `--io-mean 200` hai cái tách hẳn (mục 11, bài 3).
 - Với `runtime_compare_v2.json` các cặp tách theo cơ chế: chia thời gian (kernel thread so với Loom và event loop: head-of-line blocking khi request nặng CPU), trần thread (spring), pool fs (node 4, asyncio 8 so với py_gil không có), và `spawn_cost`, `p_pin` khi quét bằng ba file nhỏ (`py_thread_cost.json`, `loom_pinning.json`, `spring_threads.json`).
 - Nhưng với CPU Exp, chia thời gian gần như KHÔNG đổi trung bình (lý thuyết: mọi kỷ luật bảo toàn công việc không dùng cỡ job có cùng L, W, U khi phục vụ mũ; chỉ đuôi khác). Phải nhìn `cpu_cv2 = 10` (một ít request rất nặng) và đuôi (p99, `Lq_cpu`), không chỉ `latency_mean` ở `cpu_cv2 = 1`.
-- Vẫn trùng hoặc gần trùng, và đúng theo mô hình: `spring` ≡ `py_nogil` khi 200 thread chưa đầy và `spawn_cost = 0` (cùng loại kernel thread, cùng scheduler; khác thật nằm ở trần thread, chi phí tạo thread, tốc độ thực thi `cpu_scale` chờ `bench/`); `node` ≡ `asyncio` khi pool fs không có hàng chờ; mọi runtime cùng nghẽn ở pool DB 50 khi tải DB vượt 50 (khi đó khác biệt bị che).
+- Vẫn trùng hoặc gần trùng, và đúng theo mô hình: `spring` ≡ `py_nogil` khi 200 thread chưa đầy và `spawn_cost = 0` (cùng loại kernel thread, cùng scheduler; khác thật nằm ở trần thread, chi phí tạo thread, tốc độ thực thi `cpu_scale` chờ số đo thật); `node` ≡ `asyncio` khi pool fs không có hàng chờ; mọi runtime cùng nghẽn ở pool DB 50 khi tải DB vượt 50 (khi đó khác biệt bị che).
 
 Đây không phải lỗi code mà là điều mô hình nói. Khi viết báo cáo phải giải thích được vì sao, và chọn factor làm lộ khác biệt.
 
@@ -224,10 +225,10 @@ python manage.py matrix experiments/configs/runtime_compare_v2.json   # chạy m
 python manage.py summarize "results/raw/runtime_compare_v2__*.csv" --by runtime,lam,io_mean,cpu_cv2 --metrics X,latency_mean,P_timeout
 ```
 
-- `runtime_compare.json` (v1) giữ làm tham chiếu không chia thời gian. Ba file nhỏ `spring_threads.json`, `loom_pinning.json`, `py_thread_cost.json` quét tham số riêng một runtime (runner truyền factor tham số runtime cho MỌI runtime trong file, nên file chỉ chứa runtime đó).
+- Ba file nhỏ `spring_threads.json`, `loom_pinning.json`, `py_thread_cost.json` quét tham số riêng một runtime (runner truyền factor tham số runtime cho MỌI runtime trong file, nên file chỉ chứa runtime đó).
 - File cấu hình có `fixed` (tham số cố định, kể cả `runtime_params` cho từng runtime), `factors` (mọi tổ hợp được chạy), `replications`, `seed0`. Mọi tổ hợp dùng chung bộ seed (CRN).
 - Mỗi lần chạy ghi một CSV (mỗi dòng một lần lặp) và một `.meta.json` (commit, có thay đổi chưa commit không, cấu hình đầy đủ, phiên bản Python, GIL, CPU). Nên commit trước khi chạy để `git_dirty = false`.
-- Không sửa, không xoá file trong `results/raw/`. Lần chạy bị loại thì ghi lý do vào `results/EXCLUDED.md`.
+- Không sửa tay file trong `results/raw/`. `manage.py report` chỉ dùng lần chạy mới nhất có `git_dirty = false`.
 - Sau khi đã chạy thí nghiệm chính, không sửa file cấu hình; cần đổi thì tạo file mới với `name` mới.
 
 ### Verification và validation trong `tests/`
@@ -268,12 +269,12 @@ Kết quả: spring `X = 0.83`, `latency_mean = 615 ms`; loom `X = 1.34`, `laten
 1. Ở đâu client quyết định một request là `timeout`, và phản hồi đến sau đó đi đâu?
 2. Vì sao `recv` phải xem hộp thư trước khi tạo future? Lỗi nào của bkitevsim gốc liên quan?
 3. Trong `SpringLoom`, chỗ nào khiến chờ I/O không chiếm carrier, và chỗ nào làm ngược lại khi bị pin?
-4. Với `runtime_compare.json` (v1) vì sao `py_nogil` và `loom` cho kết quả giống hệt nhau? Cơ chế nào trong v2 làm chúng khác nhau (gợi ý: `quantum`), và vì sao với `--cpu-cv2 1` khác biệt vẫn rất nhỏ còn `--cpu-cv2 10` thì lộ rõ ở tải CPU cao?
+4. Khi tắt chia thời gian (`quantum = None`) vì sao `py_nogil` và `loom` cho kết quả giống hệt nhau? Cơ chế nào trong v2 làm chúng khác nhau (gợi ý: `quantum`), và vì sao với `--cpu-cv2 1` khác biệt vẫn rất nhỏ còn `--cpu-cv2 10` thì lộ rõ ở tải CPU cao?
 
 ## 12. Hạn chế đã biết (nên nêu trong báo cáo)
 
-- Mọi `cpu_scale`, `io_scale` đang là 1.0 vì chưa có số đo hệ thống thật (`bench/` chưa có code): kết quả chỉ so sánh cấu trúc hàng đợi, không so sánh tốc độ thực thi.
-- Kernel thread đã có chia thời gian (round-robin `quantum`), nhưng chưa có chi phí chuyển ngữ cảnh, chi phí tạo thread có số đo (`spawn_cost` chỉ là mức quét), giới hạn số thread của hệ điều hành (vấn đề #23). Bun chưa chia thời gian khi số Worker vượt số core.
+- Mọi `cpu_scale`, `io_scale` đang là 1.0 vì chưa có số đo hệ thống thật (chưa đo hệ thống thật): kết quả chỉ so sánh cấu trúc hàng đợi, không so sánh tốc độ thực thi.
+- Kernel thread đã có chia thời gian (round-robin `quantum`), nhưng chưa có chi phí chuyển ngữ cảnh, chi phí tạo thread có số đo (`spawn_cost` chỉ là mức quét), giới hạn số thread của hệ điều hành. Bun chưa chia thời gian khi số Worker vượt số core.
 - RR trên một hàng chung chỉ là xấp xỉ của Linux EEVDF (runqueue mỗi core, task vừa thức dậy được ưu tiên) và của GIL (OS chọn thread nhận GIL); với phục vụ mũ, thời gian đáp ứng trung bình như FIFO, nên khác biệt chỉ lộ khi `cpu_cv2 > 1`. `cpu_cv2`, `spawn_cost`, `p_pin` không có số đo, chỉ là mức quét.
 - Event chưa có độ ưu tiên (lỗi B11); các mô hình hiện tại không cần.
 - Lỗi giao tiếp mới ở mức kịch bản (timeout, reject, hết giờ chờ kết nối DB, `p_loss` trong `fanout.py`), chưa ở lớp nền.

@@ -1,7 +1,7 @@
 # Sổ lỗi bkitevsim (bản thầy phát, chưa sửa)
 
-TV1 quản lý file này. Mỗi lỗi có: vị trí, cách tái hiện (test tự động), ảnh hưởng, cách nhóm xử lý.
-Nhóm **không sửa thẳng file của thầy** (repo không chứa code bkitevsim, giấy phép chỉ cho dùng để học CO3007). Nhóm xử lý bằng cách kế thừa (`sim/nbloop.py`), chọn tham số an toàn (`common/bk.py`) hoặc vá trong `sim/patches/`. Thầy đã cho phép sửa lỗi (xem phản hồi về B1 bên dưới), nên vá trong `sim/patches/` là hợp lệ khi cần.
+Mỗi lỗi có: vị trí, cách tái hiện (test tự động), ảnh hưởng, cách nhóm xử lý.
+Nhóm **không sửa thẳng file của thầy** (repo không chứa code bkitevsim, giấy phép chỉ cho dùng để học CO3007). Nhóm xử lý bằng cách kế thừa (`sim/nbloop.py`), hoặc chọn tham số an toàn (`common/bk.py`); hiện không cần bản vá nào. Thầy đã cho phép sửa lỗi (xem phản hồi về B1 bên dưới).
 
 **Nguyên tắc của nhóm:** hạn chế tối đa việc sửa code gốc của thầy. Chỉ vá khi **bắt buộc**, tức code gốc làm kết quả mô phỏng sai mà không né được ở tầng của nhóm; mọi vấn đề khác (cơ chế, tham số, mô hình mới, tiện lợi) giải quyết bằng kiến trúc của nhóm: kế thừa trong `sim/`, lớp và mixin trong `models/`, tham số, tầng kịch bản.
 
@@ -18,7 +18,6 @@ Câu hỏi còn có thể hỏi thầy nếu nhóm chưa chắc: B2, B4. B1 đã
     - chọn `bucket_width` an toàn bằng `bk.safe_bucket_width(horizon)`;
     - kiểm tra nhân quả (`CausalityError`, `_MonotonicLP`) để phát hiện ngay nếu vẫn sai thứ tự;
     - có test chứng minh (`test_B1_*`).
-- Nếu sau này cần vá thẳng hành vi của LadderQueue (ví dụ mô phỏng có horizon không biết trước), đặt bản vá trong `sim/patches/` theo quy tắc ở `sim/patches/README.md`, ghi rõ là đã được thầy cho phép.
 
 | Mã | Mức | Vị trí (file:dòng) | Mô tả ngắn | Test |
 |---|---|---|---|---|

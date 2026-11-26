@@ -1,4 +1,4 @@
-"""Hàng đợi tin nhắn: request được lưu thành tin nhắn trong một buffer riêng, consumer lấy ra xử lý (TV1).
+"""Hàng đợi tin nhắn: request được lưu thành tin nhắn trong một buffer riêng, consumer lấy ra xử lý.
 
 Không thuộc ba nhóm hệ thống được so sánh; dùng làm ca kiểm chứng M/M/c/K cho buffer của sim/nbloop.py.
 

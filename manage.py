@@ -4,16 +4,16 @@
     python manage.py samples               chạy 3 demo gốc của thầy (bắt buộc đọc trace trước khi code)
     python manage.py test                  chạy toàn bộ test (verification + validation)
     python manage.py verify                test nhanh hơn: lớp non-blocking, lỗi bkitevsim, mô hình runtime
-    python manage.py queue   ...           TV2: validation 6 mô hình hàng đợi    (--help để xem tham số)
-    python manage.py network ...           TV2: validation mạng Jackson
-    python manage.py channel ...           TV3: blocking vs non-blocking
-    python manage.py fanout  ...           TV3: so sánh future / gather / as_completed / taskgroup
+    python manage.py queue   ...           validation 6 mô hình hàng đợi    (--help để xem tham số)
+    python manage.py network ...           validation mạng Jackson
+    python manage.py channel ...           blocking vs non-blocking
+    python manage.py fanout  ...           so sánh future / gather / as_completed / taskgroup
     python manage.py mechanisms callback|pubsub|stream   callback thuần, pub/sub, StreamReader/StreamWriter
-    python manage.py runtime ...           TV2/TV3: client open-loop + mô hình asyncio, Node.js, Bun, Python bỏ GIL, Loom
-    python manage.py matrix  <config.json> TV3/TV4: chạy ma trận thí nghiệm, ghi results/raw/
+    python manage.py runtime ...           client open-loop + mô hình asyncio, Node.js, Bun, Python bỏ GIL, Loom
+    python manage.py matrix  <config.json> chạy ma trận thí nghiệm, ghi results/raw/
     python manage.py gil <config.json> --pythons <py1> <py2>   so sánh GIL / no-GIL
-    python manage.py summarize <csv...> --by <cột>             TV4: bảng trung bình ± KTC 95%
-    python manage.py report [--figdir <thư mục>]               TV4: mọi bảng + hình của báo cáo từ results/raw/
+    python manage.py summarize <csv...> --by <cột>             bảng trung bình ± KTC 95%
+    python manage.py report [--figdir <thư mục>]               mọi bảng + hình của báo cáo từ results/raw/
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Sinh bảng và hình cho báo cáo từ log thô trong results/raw/ (TV4; bước 9, 10).
+"""Sinh bảng và hình cho báo cáo từ log thô trong results/raw/ (bước 9, 10).
 
 Mọi con số trong báo cáo phải truy được về một file CSV: script chỉ đọc results/raw/, ghi ra analysis/out/
 (không sửa log thô). Mỗi bảng và hình ghi tên file CSV nguồn.
@@ -6,8 +6,7 @@ Mọi con số trong báo cáo phải truy được về một file CSV: script 
     python manage.py report                                   # mọi thí nghiệm có log hợp lệ
     python manage.py report --figdir report/phase2/figures    # chép thêm hình vào thư mục báo cáo
 
-Chọn file nguồn: với mỗi tên thí nghiệm, lấy lần chạy MỚI NHẤT có .meta.json ghi git_dirty = false và không
-nằm trong results/EXCLUDED.md.
+Chọn file nguồn: với mỗi tên thí nghiệm, lấy lần chạy MỚI NHẤT có .meta.json ghi git_dirty = false.
 
 Kết quả (analysis/out/):
     report.md                              mọi bảng (trung bình ± nửa độ rộng KTC 95% qua các lần lặp)
@@ -45,14 +44,6 @@ PAIRS = [("spring", "loom"), ("py_gil", "py_nogil"), ("node_cluster", "bun"), ("
 
 
 # ---------------------------------------------------------------- đọc log thô
-def _excluded() -> set[str]:
-    path = os.path.join(ROOT, "results", "EXCLUDED.md")
-    if not os.path.exists(path):
-        return set()
-    with open(path, encoding="utf-8") as f:
-        return {os.path.basename(t.strip("`|")) for line in f for t in line.split() if t.strip("`|").endswith(".csv")}
-
-
 def _meta(csv_path: str) -> dict | None:
     meta = os.path.splitext(csv_path)[0] + ".meta.json"
     if not os.path.exists(meta):
@@ -62,11 +53,10 @@ def _meta(csv_path: str) -> dict | None:
 
 
 def find_run(name: str) -> str | None:
-    """Lần chạy mới nhất, hợp lệ (git_dirty = false, không bị loại) của thí nghiệm `name`."""
-    bad = _excluded()
+    """Lần chạy mới nhất, hợp lệ (git_dirty = false) của thí nghiệm `name`."""
     for path in sorted(glob.glob(os.path.join(RAW, f"{name}__*.csv")), reverse=True):
         meta = _meta(path)
-        if os.path.basename(path) in bad or meta is None or meta.get("git_dirty", True):
+        if meta is None or meta.get("git_dirty", True):
             continue
         return path
     return None
@@ -164,7 +154,7 @@ def runtime_section(path: str) -> str:
     rows = load(path)
     parts = [f"## So sánh 8 mô hình runtime (runtime_compare_v2)\n\nNguồn: `results/raw/{os.path.basename(path)}`. "
              "Đơn vị: X request/ms, độ trễ ms. Độ trễ chỉ tính request ok (nan khi không request nào ok). "
-             "u_cpu không cùng nghĩa giữa các runtime (docs/03-huong-dan-doc-code.md mục 8).\n"]
+             "u_cpu không cùng nghĩa giữa các runtime (docs/huong-dan-doc-code.md mục 8).\n"]
     bad = sanity(rows)
     parts.append("Kiểm tra bảo toàn (arrivals = ok + timeouts + rejects + errors + in_flight) và X <= X_all: "
                  + ("đạt mọi dòng.\n" if not bad else f"{len(bad)} dòng vi phạm: {'; '.join(bad[:5])}\n"))

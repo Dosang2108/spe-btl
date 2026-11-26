@@ -1,4 +1,4 @@
-"""Event loop: Python asyncio, Node.js 1 process, Node.js cluster (TV3).
+"""Event loop: Python asyncio, Node.js 1 process, Node.js cluster.
 
 Đơn vị thời gian: ms. Nguồn của từng giả định ghi trong models/runtimes/README.md (mục "Giả định").
 

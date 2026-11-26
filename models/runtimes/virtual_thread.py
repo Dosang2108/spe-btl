@@ -1,4 +1,4 @@
-"""Multi virtual thread: Spring + Loom (spring.threads.virtual.enabled=true) (TV2).
+"""Multi virtual thread: Spring + Loom (spring.threads.virtual.enabled=true).
 
 Đơn vị thời gian: ms. Nguồn của từng giả định ghi trong models/runtimes/README.md (mục "Giả định").
 
