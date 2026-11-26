@@ -1,4 +1,4 @@
-"""Verification lớp non-blocking sim/nbloop.py (TV1): các yêu cầu mục 5.1 của đề."""
+"""Verification lớp non-blocking sim/nbloop.py: các yêu cầu mục 5.1 của đề."""
 import asyncio
 import time
 import unittest
@@ -154,6 +154,88 @@ class TestNonBlocking(unittest.TestCase):
         for k in a:
             if k != "wall_time":
                 self.assertEqual(a[k], b[k], k)
+
+
+class TestPriority(unittest.TestCase):
+    """Sửa B11: event cùng timestamp được giao theo độ ưu tiên (đề mục 5.1)."""
+
+    def _log_order(self, sends):
+        class R(NBProcess):
+            def on_message(self, ev):
+                self.log.append(ev.event_type)
+                return True
+
+        class S(NBProcess):
+            async def coroutine_run(self):
+                for etype, prio in sends:
+                    self.send(2, etype, delay=5.0, priority=prio)
+
+        r = R(2)
+        r.log = []
+        _run(S(1), r)
+        return r.log
+
+    def test_same_time_ordered_by_priority(self):
+        # gửi theo thứ tự 3, 0, 2, 1 nhưng phải được giao theo 0, 1, 2, 3
+        log = self._log_order([("ARRIVAL", 3), ("END_SERVICE", 0), ("TIMEOUT", 2), ("RESPONSE", 1)])
+        self.assertEqual(log, ["END_SERVICE", "RESPONSE", "TIMEOUT", "ARRIVAL"])
+
+    def test_default_priority_keeps_insertion_order(self):
+        log = self._log_order([("A", None), ("B", None), ("C", None)])
+        self.assertEqual(log, ["A", "B", "C"])
+
+    def test_equal_priority_keeps_insertion_order(self):
+        log = self._log_order([("A", 1), ("B", 0), ("C", 1), ("D", 0)])
+        self.assertEqual(log, ["B", "D", "A", "C"])
+
+    def test_priority_does_not_reorder_different_times(self):
+        class R(NBProcess):
+            def on_message(self, ev):
+                self.log.append((self.now, ev.event_type))
+                return True
+
+        class S(NBProcess):
+            async def coroutine_run(self):
+                self.send(2, "LATE_HIGH", delay=2.0, priority=0)
+                self.send(2, "EARLY_LOW", delay=1.0, priority=9)
+
+        r = R(2)
+        r.log = []
+        _run(S(1), r)
+        self.assertEqual(r.log, [(1.0, "EARLY_LOW"), (2.0, "LATE_HIGH")])
+
+    def test_response_beats_timeout_at_same_instant(self):
+        """Phản hồi và hẹn giờ timeout trùng đúng một thời điểm: kết quả phụ thuộc độ ưu tiên.
+
+        Hẹn giờ được đặt TRƯỚC phản hồi (recv gọi trước khi server gửi). Không có ưu tiên thì
+        timeout thắng do được đưa vào hàng trước; với bảng ưu tiên phản hồi 1, timeout 2 thì phản
+        hồi thắng, như bảng ưu tiên trong thiết kế Phase 1.
+        """
+        def scenario(priority_table):
+            class C(NBProcess):
+                PRIORITY = priority_table
+
+                async def coroutine_run(self):
+                    self.send(2, "REQ")
+                    try:
+                        await self.recv("RESP", timeout=10.0)
+                        self.result = "ok"
+                    except SimTimeout:
+                        self.result = "timeout"
+
+            class Srv(NBProcess):
+                PRIORITY = priority_table
+
+                async def coroutine_run(self):
+                    await self.recv("REQ")
+                    self.send(1, "RESP", delay=10.0)  # tới đúng lúc t = 10, cùng lúc hẹn giờ
+
+            c = C(1)
+            _run(c, Srv(2))
+            return c.result
+
+        self.assertEqual(scenario({}), "timeout")
+        self.assertEqual(scenario({"RESP": 1, NBProcess.TIMER: 2}), "ok")
 
 
 if __name__ == "__main__":

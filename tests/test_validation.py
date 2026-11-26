@@ -1,4 +1,4 @@
-"""Validation: mô phỏng phải khớp công thức giải tích ở các ca có lời giải chính xác (TV2, TV3).
+"""Validation: mô phỏng phải khớp công thức giải tích ở các ca có lời giải chính xác.
 
 Tiêu chí: sai số tương đối của trung bình qua các lần lặp <= 6% (hoặc sai số tuyệt đối nhỏ khi giá trị ~0).
 Thời gian mô phỏng được chọn ngắn để test chạy nhanh; báo cáo chính thức dùng horizon dài hơn

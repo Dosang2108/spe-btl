@@ -1,4 +1,4 @@
-"""Client LP sinh tải open-loop cho các mô hình runtime (TV3; mục 4 và 5.1 của đề).
+"""Client LP sinh tải open-loop cho các mô hình runtime (mục 4 và 5.1 của đề).
 
 Mỗi request gốc đến theo Poisson(lam) (đơn vị: request/ms) và là MỘT tác vụ asyncio riêng (spawn). Client
 không chờ request trước xong mới sinh request sau (open-loop), nên tải không bị server "kìm" lại.
@@ -32,8 +32,7 @@ Ví dụ:
     python manage.py runtime --runtime all --lam 0.9 --reps 3    (thêm 3 mốc so sánh)
     Mặc định lấy workload và tham số runtime từ experiments/configs/runtime_compare_v2.json (--config),
     nên chạy tay cho cùng cấu hình với thí nghiệm; cờ gõ trên dòng lệnh được ưu tiên. File v2 bật chia
-    thời gian của kernel thread (py_*, spring); runtime_compare.json (v1) giữ làm tham chiếu không chia thời gian:
-    --config experiments/configs/runtime_compare.json
+    thời gian của kernel thread (py_*, spring).
     --cpu-cv2 10: CPU biến thiên mạnh (H2), nơi chia thời gian khác chạy tới khi xong (xem models/runtimes/README.md).
     --config none: bỏ file cấu hình, dùng mặc định trong registry.py.
 """

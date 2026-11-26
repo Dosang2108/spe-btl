@@ -1,4 +1,4 @@
-"""Lớp giao tiếp non-blocking chạy trên BkSysCoEventLoop của bkitevsim (TV1 phụ trách).
+"""Lớp giao tiếp non-blocking chạy trên BkSysCoEventLoop của bkitevsim.
 
 Đáp ứng các yêu cầu mục 5.1 của đề:
   - Event queue          : dùng lại hàng đợi LadderQueue của BkSysCoEventLoop.
@@ -84,21 +84,33 @@ class NBEventLoop(BkSysCoEventLoop):
                 lp._raise_child_errors()
 
     def _deliver_current_events(self) -> int:
+        """Giao mọi event có timestamp <= thời điểm hiện tại.
+
+        Sửa B11: lấy hết event đang tới hạn thành một lô, sắp ổn định theo `priority` (sort của
+        Python ổn định nên event cùng mức giữ thứ tự LadderQueue trả ra, tức thứ tự đưa vào), rồi
+        mới giao. Event mới được hẹn vào đúng thời điểm này trong lúc giao thuộc lô kế tiếp.
+        """
         n = 0
-        while not self._event_queue.is_empty():
-            ts = self._event_queue.peek_priority()
-            if ts is None or ts > self._current_time:
+        while True:
+            batch = []
+            while not self._event_queue.is_empty():
+                ts = self._event_queue.peek_priority()
+                if ts is None or ts > self._current_time:
+                    break
+                batch.append(self._event_queue.pop())
+            if not batch:
                 break
-            ev = self._event_queue.pop()
-            if ev.timestamp < self._last_ts - 1e-12:
-                raise CausalityError(f"event t={ev.timestamp} giao sau event t={self._last_ts}")
-            self._last_ts = ev.timestamp
-            lp = self._lp_instances.get(ev.receiver_id)
-            if lp is None:
-                raise KeyError(f"không có LP nhận id={ev.receiver_id} ({ev})")
-            lp.set_local_virt_time(ev.timestamp)
-            lp.handle_event(ev)  # lỗi được raise ra ngoài, không bị nuốt như code gốc
-            n += 1
+            batch.sort(key=lambda e: (e.timestamp, getattr(e, "priority", 0)))
+            for ev in batch:
+                if ev.timestamp < self._last_ts - 1e-12:
+                    raise CausalityError(f"event t={ev.timestamp} giao sau event t={self._last_ts}")
+                self._last_ts = ev.timestamp
+                lp = self._lp_instances.get(ev.receiver_id)
+                if lp is None:
+                    raise KeyError(f"không có LP nhận id={ev.receiver_id} ({ev})")
+                lp.set_local_virt_time(ev.timestamp)
+                lp.handle_event(ev)  # lỗi được raise ra ngoài, không bị nuốt như code gốc
+                n += 1
         self.stats["events_processed"] += n
         return n
 
@@ -145,9 +157,16 @@ class NBProcess(BkSysCoLogicalProcess):
       await sleep(dt)          tiêu tốn dt đơn vị thời gian mô phỏng
       spawn(coro)              tạo tác vụ con (được event loop theo dõi lỗi và huỷ khi kết thúc)
       on_message(ev) -> bool   hook xử lý tin NGAY lúc đến (vd: kiểm tra sức chứa); True = đã tiêu thụ
+
+    Độ ưu tiên (sửa B11, đề mục 5.1): mỗi event mang thêm thuộc tính `priority` (số nhỏ được giao
+    trước). Event cùng timestamp được giao theo (priority, thứ tự đưa vào). Giá trị lấy từ tham số
+    `priority` của send(), nếu không có thì từ bảng PRIORITY của lớp theo loại event, mặc định
+    DEFAULT_PRIORITY. Khi mọi event cùng một mức (mặc định), thứ tự giao giữ nguyên như trước.
     """
 
     TIMER = "__TIMER__"
+    PRIORITY: dict[str, int] = {}
+    DEFAULT_PRIORITY = 0
 
     def __init__(self, lp_id: int, name: str | None = None, **kwargs):
         super().__init__(lp_id, **kwargs)
@@ -172,11 +191,14 @@ class NBProcess(BkSysCoLogicalProcess):
         return await self._event_loop.advance_time(self.lp_id, dt)
 
     # ---- gửi / nhận ----
-    def send(self, to: int, etype: str, payload=None, delay: float = 0.0) -> None:
+    def send(self, to: int, etype: str, payload=None, delay: float = 0.0, priority: int | None = None) -> None:
         if delay < 0:
             raise ValueError("delay phải >= 0 (không gửi về quá khứ)")
-        self.send_event(Event(timestamp=self.now + delay, sender_id=self.lp_id, receiver_id=to,
-                              event_type=etype, payload=payload))
+        ev = Event(timestamp=self.now + delay, sender_id=self.lp_id, receiver_id=to,
+                   event_type=etype, payload=payload)
+        # Event gốc không có trường priority (B11) và không dùng __slots__: gắn thêm thuộc tính.
+        ev.priority = priority if priority is not None else self.PRIORITY.get(etype, self.DEFAULT_PRIORITY)
+        self.send_event(ev)
 
     def handle_event(self, event: Event) -> None:
         if event.event_type == self.TIMER:

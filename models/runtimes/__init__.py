@@ -9,5 +9,5 @@
 
 Mọi mô hình là một LP non-blocking (sim.nbloop.NBProcess) chạy trên NBEventLoop; các trạm là SimResource
 (FIFO, c server) và trạm trễ (sleep, M/M/inf). Đơn vị thời gian: mili giây.
-Đây là MÔ HÌNH của hệ thống thật, không phải hệ thống thật; số đo hệ thống thật nằm ở bench/.
+Đây là MÔ HÌNH của hệ thống thật, không phải hệ thống thật.
 """

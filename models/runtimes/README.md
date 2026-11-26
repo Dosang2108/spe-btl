@@ -1,9 +1,6 @@
 # models/runtimes – Mô hình DES của các hệ thống bất đồng bộ
 
-**Người phụ trách:** TV2 (Spring Loom, Spring tắt virtual thread, Python bỏ GIL / có GIL), TV3 (Python asyncio, Node.js, cluster, Bun), TV1 (hàng đợi tin nhắn, ca kiểm chứng).
-**Review chéo (theo bảng vai trò của kế hoạch):** TV1 duyệt phần của TV2, TV2 duyệt phần của TV3, TV4 duyệt phần của TV1.
-
-Đề hk261: dùng event simulator (bkitevsim) để mô phỏng các hệ thống có giao tiếp bất đồng bộ / hoạt động bất đồng bộ. Theo thầy, có ba cách tiếp cận: event loop, multi kernel thread, multi virtual thread. Folder này chứa **mô hình DES** của các hệ thống đó; nó không phải hệ thống thật. Hệ thống thật được chạy và đo riêng (phần A của kế hoạch, folder `bench/`), số đo dùng để hiệu chỉnh tham số và đối chiếu với mô phỏng. Bộ mô phỏng được viết bằng asyncio chỉ là cách hiện thực, giống trình biên dịch Go viết bằng Go; nó không làm mô hình nào trở thành "asyncio".
+Đề hk261: dùng event simulator (bkitevsim) để mô phỏng các hệ thống có giao tiếp bất đồng bộ / hoạt động bất đồng bộ. Theo thầy, có ba cách tiếp cận: event loop, multi kernel thread, multi virtual thread. Folder này chứa **mô hình DES** của các hệ thống đó; nó không phải hệ thống thật. Số đo hệ thống thật (chưa có) dùng để hiệu chỉnh tham số và đối chiếu với mô phỏng. Bộ mô phỏng được viết bằng asyncio chỉ là cách hiện thực, giống trình biên dịch Go viết bằng Go; nó không làm mô hình nào trở thành "asyncio".
 
 Mỗi mô hình là một LP non-blocking (`sim.nbloop.NBProcess`) chạy trên `NBEventLoop`; event queue của loop dùng `bk.safe_bucket_width(horizon)` để né lỗi B1. Client sinh tải nằm ở `scenarios/loadgen.py`. Đơn vị thời gian là **mili giây**; λ tính bằng request/ms.
 
@@ -97,8 +94,8 @@ mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử
 | `jdk` | loom | phiên bản | 21 | 21, 24, ... | từ JDK 24 `synchronized` không còn ghim carrier [4] |
 | `pool_size` | node, node_cluster | thread | 4 | ≥ 1 | libuv thread pool mặc định 4, đổi bằng `UV_THREADPOOL_SIZE` [5] |
 | `pool_size` | asyncio | thread | 8 | ≥ 1 | default executor của asyncio là `ThreadPoolExecutor` mặc định [7] |
-| `pool_size` | bun | thread | 4 (cấu hình so sánh: 16) | ≥ 1 | tổng số thread I/O file, chia chung cho mọi Worker. Chưa có nguồn cho kích thước thật; `runtime_compare.json` đặt 16 = 4 × 4 để bằng tổng của node_cluster, nên bun và node_cluster chỉ khác nhau ở process hay thread |
-| `io_pool` | node, asyncio, bun, py_*, node_cluster | kết nối | None (cấu hình so sánh: 50; node_cluster 12 mỗi process) | ≥ 1 hoặc None | giới hạn số truy vấn DB (`io_kind = db`) đồng thời, như pool của driver DB. `runtime_compare.json` đặt 50 để **bằng `db_pool` của Spring/Loom**, nên mọi runtime có cùng giới hạn kết nối DB; với node_cluster mỗi process có pool riêng nên đặt 12 × 4 = 48 |
+| `pool_size` | bun | thread | 4 (cấu hình so sánh: 16) | ≥ 1 | tổng số thread I/O file, chia chung cho mọi Worker. Chưa có nguồn cho kích thước thật; `runtime_compare_v2.json` đặt 16 = 4 × 4 để bằng tổng của node_cluster, nên bun và node_cluster chỉ khác nhau ở process hay thread |
+| `io_pool` | node, asyncio, bun, py_*, node_cluster | kết nối | None (cấu hình so sánh: 50; node_cluster 12 mỗi process) | ≥ 1 hoặc None | giới hạn số truy vấn DB (`io_kind = db`) đồng thời, như pool của driver DB. `runtime_compare_v2.json` đặt 50 để **bằng `db_pool` của Spring/Loom**, nên mọi runtime có cùng giới hạn kết nối DB; với node_cluster mỗi process có pool riêng nên đặt 12 × 4 = 48 |
 | `workers` | node_cluster | process | 4 | 1 .. cores | mỗi worker một core; cluster nhiều worker hơn core chưa được mô hình hoá |
 | `dispatch` | node_cluster, bun | – | `rr` | `rr`, `random` | primary của cluster chia round-robin trên mọi nền tảng trừ Windows [6]; với bun là cách ứng dụng chia việc cho Worker |
 | `cpu_scale`, `io_scale` | mọi runtime trừ mq | hệ số | 1.0 | > 0 | khác biệt tốc độ thực thi giữa các hệ thống; chỉ điền từ số đo của phần A (hệ thống thật), không đoán |
@@ -115,7 +112,7 @@ mq    REQ --K--> [buffer FIFO, giữ thứ tự đến] --> [c = consumers] xử
 7. Bun được xếp vào multi kernel thread theo cách phân loại của thầy: ứng dụng chạy `threads` Worker, mỗi Worker là một kernel thread có event loop riêng [8], các thread chia chung `cores` core và một thread pool I/O file. Với `threads=1` mô hình trùng Node.js 1 process (có test). Mọi khác biệt về tốc độ của Bun so với Node.js là tham số `cpu_scale`, `io_scale`.
 8. GIL được mô hình là trạm 1 server cho phần CPU, round-robin lượng tử 5 ms (`sys.getswitchinterval()` [11]) khi bật `quantum`; thread đang chờ I/O nhả GIL. Khác thật: thread nào nhận GIL tiếp do hệ điều hành quyết định (mô hình xếp cuối hàng), và có hiện tượng convoy (thread I/O phải đợi hết switchinterval mới có GIL). Như giả định 2, thời gian đáp ứng trung bình không đổi khi phục vụ mũ. Bản free-threaded không có GIL (đúng như `py_nogil`).
 9. Chi phí tạo thread (`spawn_cost`) là một lượng CPU cố định ở đầu request trên trạm CPU (GIL với `py_gil`, core với `py_nogil`), không nhân `cpu_scale`, chưa có số đo (xấp xỉ: thật ra thread chính gọi `Thread.start()`, và còn chi phí bộ nhớ stack, huỷ thread). Thread pool (`threads=N`, Tomcat) dùng lại thread nên không có chi phí này; virtual thread rẻ [3] nên giữ 0.
-10. Không mô hình: chi phí chuyển ngữ cảnh (cỡ micro giây so với lát cỡ mili giây; ảnh hưởng nhỏ hơn 0,1% thời gian CPU với CPU 1 ms, không có số đo chính thức nên thêm tham số chỉ là mức quét không căn cứ), chi phí tạo thread có số đo (#23), giới hạn số thread của hệ điều hành (`ulimit -u`, `threads-max`, bộ nhớ: hàng chục nghìn thread trở lên, ngoài tầm tải của ma trận nên tham số sẽ không đổi kết quả nào). Bun chưa chia thời gian khi số Worker vượt số core.
+10. Không mô hình: chi phí chuyển ngữ cảnh (cỡ micro giây so với lát cỡ mili giây; ảnh hưởng nhỏ hơn 0,1% thời gian CPU với CPU 1 ms, không có số đo chính thức nên thêm tham số chỉ là mức quét không căn cứ), chi phí tạo thread có số đo, giới hạn số thread của hệ điều hành (`ulimit -u`, `threads-max`, bộ nhớ: hàng chục nghìn thread trở lên, ngoài tầm tải của ma trận nên tham số sẽ không đổi kết quả nào). Bun chưa chia thời gian khi số Worker vượt số core.
 
 ## Ca suy biến dùng để validation (`tests/test_runtimes.py`)
 
@@ -165,21 +162,11 @@ python manage.py runtime --runtime main --lam 0.9 --reps 3     # 5 hệ thống 
 python manage.py runtime --runtime all --lam 0.9 --reps 3      # thêm 3 mốc so sánh
 python manage.py runtime --runtime all --lam 0.9 --cpu-cv2 10 --io-mean 200   # CPU biến thiên mạnh, I/O dài
 python manage.py runtime --runtime loom --lam 2 --launcher runner
-python manage.py runtime --config experiments/configs/runtime_compare.json   # v1: không chia thời gian (tham chiếu)
 python manage.py matrix experiments/configs/runtime_compare_v2.json          # 960 lần chạy
 python manage.py matrix experiments/configs/spring_threads.json              # 90 lần: spring x threads x io_mean x lam
 python manage.py matrix experiments/configs/loom_pinning.json                # 120 lần: loom x p_pin x jdk x io_mean x lam
 python manage.py matrix experiments/configs/py_thread_cost.json              # 120 lần: py_* x spawn_cost x lam
 ```
-
-## Việc còn lại
-
-- [ ] TV2, TV3: vẽ sơ đồ hàng đợi trên thành hình cho báo cáo Phase 1.
-- [ ] TV2: chạy `loom_pinning.json` (quét `p_pin` và `jdk`) và `spring_threads.json` (quét `threads`) để thấy khi nào thread pool là nút cổ chai (spring 200, py_* với pool 8: với I/O 50 ms, 8 thread chỉ chịu được khoảng 0,16 request/ms). Runner truyền factor tham số runtime cho mọi runtime trong file, nên các quét riêng một runtime nằm trong file cấu hình chỉ chứa runtime đó.
-- [ ] TV2: chạy `py_thread_cost.json` (quét `spawn_cost`); số đo chi phí tạo thread thật để `bench/` (vấn đề #23).
-- [ ] TV3: quét `threads` của bun (1, 2, 4, 8) để thấy tác động khi số thread vượt số core.
-- [ ] TV2, TV3: điền `cpu_scale`, `io_scale`, `pool_size` từ số đo hệ thống thật (phần A, `bench/`); trước khi có số đo, giữ bằng 1.0 và ghi rõ trong báo cáo.
-- [ ] TV4: chốt mức factor và số lần lặp của `runtime_compare_v2.json` (và ba file nhỏ) trước khi chạy thí nghiệm chính; `runtime_compare.json` (v1) giữ làm tham chiếu không chia thời gian. Chưa chạy ma trận nào của v2.
 
 ## Nguồn
 

@@ -1,4 +1,4 @@
-"""Bằng chứng cho các lỗi của bkitevsim GỐC ghi trong sim/BUGS.md (TV1 phụ trách).
+"""Bằng chứng cho các lỗi của bkitevsim GỐC ghi trong sim/BUGS.md.
 
 Mỗi test KHẲNG ĐỊNH lỗi còn tồn tại. Nếu thầy cập nhật bộ mô phỏng và một test ở đây THẤT BẠI,
 nghĩa là lỗi đã được sửa: cập nhật sim/BUGS.md và xoá test tương ứng.
