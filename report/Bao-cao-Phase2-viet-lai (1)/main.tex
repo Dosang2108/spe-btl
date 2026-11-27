@@ -155,7 +155,6 @@
   EVENT LOOP, MULTI KERNEL THREAD VÀ MULTI VIRTUAL THREAD}
 \newcommand{\tendetaingan}{Mô phỏng hệ thống bất đồng bộ trên bkitevsim}
 \newcommand{\tennhom}{YY-67}
-\newcommand{\giangvien}{\TODO{họ tên giảng viên hướng dẫn}}
 
 % ------------------------------------------------------ Đầu / chân trang ---
 \pagestyle{fancy}
@@ -216,20 +215,7 @@
   \begin{tabular}{@{}ll@{}}
     \textbf{Nhóm:}      & \tennhom \\
     \textbf{Học kỳ:}    & HK261 \\
-    \textbf{Giảng viên hướng dẫn:} & \giangvien \\
-  \end{tabular}
-  \vspace{0.6cm}
-
-  {\normalsize\bfseries Thành viên nhóm\par}
-  \vspace{0.2cm}
-  \begin{tabular}{@{}clll@{}}
-    \toprule
-    \textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Phần việc} \\
-    \midrule
-    1 & \TODO{họ tên} & \TODO{MSSV} & \TODO{phần việc} \\
-    2 & \TODO{họ tên} & \TODO{MSSV} & \TODO{phần việc} \\
-    3 & \TODO{họ tên} & \TODO{MSSV} & \TODO{phần việc} \\
-    \bottomrule
+    \textbf{Tên file nộp:} & \texttt{Spe-Ass-final-\tennhom.zip} \\
   \end{tabular}
 
   \vfill
@@ -762,7 +748,7 @@ N_{\mathrm{arrivals}}=N_{\mathrm{ok}}+N_{\mathrm{timeout}}+
 N_{\mathrm{reject}}+N_{\mathrm{error}}+N_{\mathrm{in\_flight}},
 \label{eq:verification-conservation}
 \end{equation}
-tức mỗi request đến phải rơi vào đúng một trong năm trạng thái ở vế phải, và số request làm xong đúng không được vượt số request làm xong ($x \le X_{\mathrm{all}}$). Nhóm kiểm tra hai điều kiện này trên toàn bộ 480 lần chạy của TN1, TN2 (kể cả 120 lần chạy thêm, với vế phải có thêm số request lỗi do $err_p$); không có lần chạy nào vi phạm.
+tức mỗi request đến sau warm-up rơi vào đúng một trong năm trạng thái ở vế phải. Vì $N_{\mathrm{in\_flight}}$ được tính bằng số đến trừ tổng bốn kết quả còn lại, đẳng thức này luôn đúng theo cách tính; điều kiện cần kiểm tra là $0 \le N_{\mathrm{in\_flight}} \le queue_l$. Nếu một request bị đếm hai lần thì $N_{\mathrm{in\_flight}}$ âm, còn nếu bộ đếm phía client lệch với số request thật trong server thì nó vượt $queue_l$. Ngoài ra, số request làm xong đúng không được vượt số request làm xong ($x \le X_{\mathrm{all}}$). Trên toàn bộ 480 lần chạy của TN1, TN2 (kể cả 120 lần chạy thêm), $N_{\mathrm{in\_flight}}$ nằm trong khoảng 0 tới 1\,000 và $x \le X_{\mathrm{all}}$ ở mọi lần chạy.
 
 \paragraph{Chạy trường hợp đơn giản và trường hợp suy biến.} Nhiều test đưa mô hình về trường hợp đơn giản có lời giải biết trước. Với ba cơ chế của design: cho $c_2 = 0$, $w = 0$ thì EL phải là M/M/1 và VT là M/M/4; cho $c = 0$ và 8 thread thì KT phải là M/M/8 với thời gian phục vụ là $w$. Theo design, tiêu chí đạt là giá trị lý thuyết nằm trong KTC 95\% của trung bình 10 lần lặp (phân phối $t$, $t_{0{,}975;9} = 2{,}262$). Test còn yêu cầu nửa độ rộng KTC không quá 5\% giá trị trung bình, giống tiêu chí dừng của thí nghiệm, để một KTC quá rộng không làm test đạt dễ dàng. Bảng~\ref{tab:suybien} là kết quả: cả sáu giá trị lý thuyết đều nằm trong KTC.
 
