@@ -51,6 +51,14 @@ class Tally:
     def mean(self) -> float:
         return sum(self.values) / len(self.values) if self.values else float("nan")
 
+    def std(self) -> float:
+        """Độ lệch chuẩn mẫu (n - 1); NaN nếu ít hơn 2 mẫu."""
+        n = len(self.values)
+        if n < 2:
+            return float("nan")
+        m = sum(self.values) / n
+        return math.sqrt(sum((x - m) ** 2 for x in self.values) / (n - 1))
+
     def quantile(self, q: float) -> float:
         """Phân vị theo nearest-rank: phần tử thứ ceil(q*n) của dãy đã sắp xếp."""
         if not self.values:

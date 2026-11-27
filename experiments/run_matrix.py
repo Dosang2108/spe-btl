@@ -13,6 +13,9 @@ Mỗi tổ hợp mức của các factor được chạy `replications` lần v�
 => CÙNG bộ seed cho mọi tổ hợp (CRN), giúp so sánh cặp chính xác hơn.
 
 Mỗi dòng CSV = một lần chạy: các factor, seed, mọi metric, thời gian chạy thật, thông tin Python/GIL.
+Nếu kịch bản trả khoá "_series" (fixed có series_bin, xem scenarios/loadgen.py), chuỗi thời gian t_s theo
+thời điểm đến được ghi ra file thứ hai <csv>__series.csv (một dòng mỗi khoảng: factor, seed, bin_start,
+ts_mean, n), dùng cho analysis/warmup.py.
 """
 from __future__ import annotations
 
@@ -41,32 +44,57 @@ def load_config(path: str) -> dict:
     return cfg
 
 
-def run_config(cfg: dict, out: str | None = None, quiet: bool = False) -> str:
+def _one(job: tuple) -> tuple:
+    scenario, factors, seed, params = job
+    t0 = time.perf_counter()
+    metrics = run_scenario(scenario, **params)
+    return factors, seed, metrics, time.perf_counter() - t0
+
+
+def run_config(cfg: dict, out: str | None = None, quiet: bool = False, jobs: int = 1) -> str:
+    """jobs > 1: chạy các lần chạy độc lập trên nhiều process; thứ tự dòng và kết quả giống hệt jobs = 1
+    (mỗi lần chạy chỉ phụ thuộc seed của nó), chỉ run_wall_s khác."""
     names = list(cfg["factors"])
     levels = [cfg["factors"][n] for n in names]
     combos = list(itertools.product(*levels))
     info = runtime_info()
     git = git_state()   # lấy TRƯỚC khi chạy: file CSV mới ghi ra không được làm "dirty" chính lần chạy này
     rows = []
-    total = len(combos) * cfg["replications"]
-    k = 0
+    series_rows = []
+    work = []
     for combo in combos:
         factors = dict(zip(names, combo))
         for rep in range(cfg["replications"]):
             seed = cfg["seed0"] + rep
-            params = {**cfg["fixed"], **factors, "seed": seed}
-            t0 = time.perf_counter()
-            metrics = run_scenario(cfg["scenario"], **params)
-            wall = time.perf_counter() - t0
+            work.append((cfg["scenario"], factors, seed, {**cfg["fixed"], **factors, "seed": seed}))
+    total = len(work)
+    if jobs > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        pool = ProcessPoolExecutor(max_workers=jobs)
+        results = pool.map(_one, work)
+    else:
+        pool = None
+        results = map(_one, work)
+    try:
+        for k, (factors, seed, metrics, wall) in enumerate(results, 1):
             metrics.pop("wall_time", None)
+            for b, m, n in metrics.pop("_series", None) or []:
+                series_rows.append({**factors, "seed": seed, "bin_start": b, "ts_mean": m, "n": n})
             rows.append({**factors, "seed": seed, **metrics, "run_wall_s": round(wall, 6),
                          "python": info["python"], "gil_enabled": info["gil_enabled"],
                          "free_threaded_build": info["free_threaded_build"]})
-            k += 1
             if not quiet:
-                print(f"[{k}/{total}] {factors} seed={seed}  ({wall:.2f}s)")
+                print(f"[{k}/{total}] {factors} seed={seed}  ({wall:.2f}s)", flush=True)
+    finally:
+        if pool is not None:
+            pool.shutdown()
     path = out or raw_path(cfg["name"])
     write_rows(path, rows)
+    if series_rows:
+        series_path = os.path.splitext(path)[0] + "__series.csv"
+        write_rows(series_path, series_rows)
+        if not quiet:
+            print(f"Chuỗi thời gian t_s (warm-up): {series_path}")
     meta = write_meta(path, cfg, info, git)
     if not quiet:
         print(f"Đã ghi {len(rows)} dòng vào {path}")
@@ -120,8 +148,9 @@ def main(argv=None) -> None:
     p.add_argument("config")
     p.add_argument("--out", help="đường dẫn CSV (mặc định results/raw/<name>__<thời gian>__<python>.csv)")
     p.add_argument("--quiet", action="store_true")
+    p.add_argument("--jobs", type=int, default=1, help="số process chạy song song (kết quả không đổi)")
     a = p.parse_args(argv)
-    run_config(load_config(a.config), a.out, a.quiet)
+    run_config(load_config(a.config), a.out, a.quiet, a.jobs)
 
 
 if __name__ == "__main__":

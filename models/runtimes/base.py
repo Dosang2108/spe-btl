@@ -1,10 +1,12 @@
 """Lớp cơ sở cho mọi mô hình runtime: nhận REQ, kiểm tra sức chứa K, phục vụ, trả kết quả.
 
 Giao thức với client (scenarios/loadgen.py):
-    client -> server : event "REQ", payload = dict(token, reply_to, t0, cpu_pre, cpu_post, io, io_kind)
+    client -> server : event "REQ", payload = dict(token, reply_to, t0, cpu_pre, cpu_post, io, io_kind, is_error)
                        cpu_pre/cpu_post: thời gian CPU trước/sau I/O (ms)
                        io: thời gian chờ I/O (ms); io_kind: "db" (truy vấn DB), "http" (gọi dịch vụ
                        khác qua mạng) hoặc "fs" (file, crypto...)
+                       is_error: lời gọi I/O lỗi (xác suất err_p); request vẫn chạy hết CPU, I/O, CPU, rồi
+                       server trả "error" thay cho "ok"
     server -> client : event có tên = token, payload = {"status": "ok" | "error" | "reject"}
 
 Toàn bộ nhu cầu tài nguyên (cpu, io) do CLIENT lấy mẫu, nên mọi runtime nhận CÙNG workload với cùng seed
@@ -107,6 +109,8 @@ class RuntimeServer(NBProcess):
 
     async def _serve(self, req: dict) -> None:
         status = await self.handle(req)
+        if status == "ok" and req.get("is_error"):
+            status = "error"
         self.finish(req, status)
 
     def finish(self, req: dict, status: str) -> None:
@@ -124,6 +128,7 @@ class RuntimeServer(NBProcess):
             cap = sum(r.capacity for r in items)
             busy = sum(r.busy.mean(horizon) for r in items)
             out[f"u_{group}"] = busy / cap
+            out[f"busy_{group}"] = busy          # số server bận trung bình (tổng thời gian bận / thời gian đo)
             out[f"Lq_{group}"] = sum(r.queue.mean(horizon) for r in items)
         out.update(self.extra_results(horizon))
         return out

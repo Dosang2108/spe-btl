@@ -10,7 +10,10 @@
     python manage.py fanout  ...           so sánh future / gather / as_completed / taskgroup
     python manage.py mechanisms callback|pubsub|stream   callback thuần, pub/sub, StreamReader/StreamWriter
     python manage.py runtime ...           client open-loop + mô hình asyncio, Node.js, Bun, Python bỏ GIL, Loom
-    python manage.py matrix  <config.json> chạy ma trận thí nghiệm, ghi results/raw/
+    python manage.py matrix  <config.json> [--jobs N]  chạy ma trận thí nghiệm, ghi results/raw/
+    python manage.py warmup <..__series.csv>           chọn warm-up l (Welch) từ chuỗi t_s, vẽ hình
+    python manage.py anova  <tn1.csv>                  ANOVA hai factor có lặp (TN1)
+    python manage.py tn2    <tn2.csv>                  bảng, tiêu chí dừng 5%, capacity, hồi quy, hình (TN2)
     python manage.py gil <config.json> --pythons <py1> <py2>   so sánh GIL / no-GIL
     python manage.py summarize <csv...> --by <cột>             bảng trung bình ± KTC 95%
     python manage.py report [--figdir <thư mục>]               mọi bảng + hình của báo cáo từ results/raw/
@@ -83,6 +86,9 @@ COMMANDS = {
     "mechanisms": _module_main("scenarios.mechanisms"),
     "runtime": _module_main("scenarios.loadgen"),
     "matrix": _module_main("experiments.run_matrix"),
+    "warmup": _module_main("analysis.warmup"),
+    "anova": _module_main("analysis.anova"),
+    "tn2": _module_main("analysis.tn2"),
     "gil": _module_main("experiments.gil_compare"),
     "summarize": _module_main("analysis.summarize"),
     "report": _module_main("analysis.report"),

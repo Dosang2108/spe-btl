@@ -80,7 +80,7 @@ class CallFailed(Exception):
 class LoadClient(NBProcess):
     def __init__(self, lam: float, cpu_mean: float, io_mean: float, p_fs: float, p_db: float,
                  post_frac: float, timeout: float | None, calls: int, mech: str, streams: Streams,
-                 warmup: float, cpu_cv2: float = 1.0):
+                 warmup: float, cpu_cv2: float = 1.0, err_p: float = 0.0, series_bin: float | None = None):
         super().__init__(CLIENT, name="client")
         if lam <= 0:
             raise ValueError("lam phải > 0")
@@ -94,6 +94,11 @@ class LoadClient(NBProcess):
             raise ValueError(f"mech phải thuộc {MECHS}")
         if mech == "taskgroup" and not hasattr(asyncio, "TaskGroup"):
             raise RuntimeError("taskgroup cần Python >= 3.11")
+        if not 0.0 <= err_p <= 1.0:
+            raise ValueError("err_p phải trong [0, 1]")
+        if series_bin is not None and series_bin <= 0:
+            raise ValueError("series_bin phải > 0 (ms) hoặc None")
+        self.err_p, self.series_bin = err_p, series_bin
         if cpu_cv2 < 1.0:
             raise ValueError("cpu_cv2 phải >= 1 (1 = Exp; < 1 chưa hỗ trợ)")
         self.cpu_cv2 = cpu_cv2
@@ -104,6 +109,11 @@ class LoadClient(NBProcess):
         self.next_id = 0
         self._dead: set[str] = set()     # token đã bỏ (timeout/huỷ): response đến muộn bị loại
         self.latency = Tally()
+        # t_s theo design: mọi response server trả về (ok, error, cả response đến muộn sau timeout);
+        # không tính reject và request chưa xong khi hết mô phỏng. t0 lưu theo token tới khi có response.
+        self.ts = Tally()
+        self._t0: dict[str, float] = {}
+        self.series: dict[int, list[float]] = {}   # khoảng thời điểm đến -> [tổng t_s, số mẫu] (cả warm-up)
         self.arrivals = 0                # request gốc đến sau warm-up (để kiểm tra bảo toàn)
         self.outcome = {"ok": 0, "timeout": 0, "reject": 0, "error": 0}
         self.late = 0
@@ -125,6 +135,7 @@ class LoadClient(NBProcess):
         if ev.event_type in self._dead:
             self._dead.discard(ev.event_type)
             self.late += 1
+            self._record_ts(ev.event_type, ev.payload["status"])   # response muộn vẫn là việc server đã làm xong
             return True
         if ev.event_type == "WARMUP":
             return True
@@ -142,12 +153,26 @@ class LoadClient(NBProcess):
         io = self.rs.expo("io", 1.0 / self.io_mean) if self.io_mean > 0 else 0.0
         u_fs, u_db = self.rs.uniform("io_kind"), self.rs.uniform("io_db")  # luôn rút cả hai: giữ CRN
         kind = "fs" if u_fs < self.p_fs else ("db" if u_db < self.p_db else "http")
+        is_error = self.rs.uniform("io_err") < self.err_p   # luồng riêng, luôn rút: giữ CRN giữa các mức err_p
         return {"cpu_pre": cpu * (1.0 - self.post_frac), "cpu_post": cpu * self.post_frac,
-                "io": io, "io_kind": kind}
+                "io": io, "io_kind": kind, "is_error": is_error}
+
+    def _record_ts(self, token: str, status: str) -> None:
+        t0 = self._t0.pop(token, None)
+        if t0 is None or status == "reject":
+            return
+        ts = self.now - t0
+        if t0 >= self.warmup:
+            self.ts.add(ts)
+        if self.series_bin is not None:
+            cell = self.series.setdefault(int(t0 // self.series_bin), [0.0, 0])
+            cell[0] += ts
+            cell[1] += 1
 
     # ---- một lời gọi con ----
     def _send_call(self, rid: int, i: int, t0: float) -> str:
         token = f"T{rid}.{i}"
+        self._t0[token] = t0
         self.send(SERVER, "REQ", {"token": token, "reply_to": self.lp_id, "t0": t0, **self._demand()})
         return token
 
@@ -166,6 +191,7 @@ class LoadClient(NBProcess):
             if not self._mailbox.get(token):
                 self._mailbox.pop(token, None)
         status = ev.payload["status"]
+        self._record_ts(token, status)
         if status != "ok":
             raise CallFailed(status)
         return status
@@ -229,17 +255,23 @@ def run(runtime: str = "node", lam: float = 0.5, cpu_mean: float = 1.0, io_mean:
         p_fs: float = 0.0, p_db: float = 1.0, post_frac: float = 0.0, timeout: float | None = None,
         calls: int = 1, mech: str = "gather", horizon: float = 5000.0, warmup: float = 500.0,
         seed: int = 1, launcher: str = "run", runtime_params: dict | None = None,
-        cpu_cv2: float = 1.0, **params) -> dict:
+        cpu_cv2: float = 1.0, err_p: float = 0.0, machine_cores: int = 4,
+        series_bin: float | None = None, **params) -> dict:
     """Chạy một lần: client open-loop + một mô hình runtime. Trả dict metric (một dòng CSV).
 
     runtime_params: {tên runtime: {tham số}} cho file cấu hình chung nhiều runtime;
     cpu_cv2: hệ số biến thiên bình phương của nhu cầu CPU (workload): 1 = Exp như cũ, > 1 = H2 cân bằng.
+    err_p: xác suất một lời gọi I/O lỗi (request vẫn chạy hết CPU, I/O, CPU rồi server trả "error");
+    machine_cores: số core của máy, mẫu số của u_core = tổng thời gian bận của trạm CPU / (cores x thời gian đo);
+    series_bin: độ rộng khoảng (ms) của chuỗi t_s theo thời điểm đến (để chọn warm-up); None = không ghi.
+    Khi có series_bin, kết quả có thêm khoá "_series" (danh sách (bin_start, ts_mean, n)); run_matrix tách
+    khoá này ra file riêng, không ghi vào CSV chính.
     **params: tham số runtime ghi đè trực tiếp (vd threads=3, cores=None, quantum=2.25).
     """
     rs = Streams(seed)
     loop = NBEventLoop(end_time=horizon)  # bucket_width = bk.safe_bucket_width(horizon) (lỗi B1)
     client = LoadClient(lam, cpu_mean, io_mean, p_fs, p_db, post_frac, timeout, calls, mech, rs, warmup,
-                        cpu_cv2=cpu_cv2)
+                        cpu_cv2=cpu_cv2, err_p=err_p, series_bin=series_bin)
     rt_params = {**(runtime_params or {}).get(runtime, {}), **params}
     server = make_runtime(runtime, SERVER, rs, warmup, **rt_params)
     loop.add(client, server)
@@ -258,6 +290,10 @@ def run(runtime: str = "node", lam: float = 0.5, cpu_mean: float = 1.0, io_mean:
         latency_mean=client.latency.mean(),
         latency_p95=client.latency.quantile(0.95),
         latency_p99=client.latency.quantile(0.99),
+        ts_mean=client.ts.mean(),
+        ts_p99=client.ts.quantile(0.99),
+        ts_std=client.ts.std(),
+        ts_n=client.ts.n,
         P_timeout=out["timeout"] / n if n else 0.0,
         P_reject=out["reject"] / n if n else 0.0,
         P_error=out["error"] / n if n else 0.0,
@@ -265,6 +301,10 @@ def run(runtime: str = "node", lam: float = 0.5, cpu_mean: float = 1.0, io_mean:
         in_flight=n - finished, late_responses=client.late, cancelled_calls=client.cancelled_calls,
     )
     res.update(server.results(horizon))
+    if machine_cores:
+        res["u_core"] = res.get("busy_cpu", float("nan")) / machine_cores
+    if series_bin is not None:
+        res["_series"] = [(b * series_bin, tot / n, n) for b, (tot, n) in sorted(client.series.items())]
     res["events"] = stats["events_processed"]
     res["wall_time"] = stats["wall_time"]
     return res
@@ -274,7 +314,7 @@ DEFAULT_CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__
                               "experiments", "configs", "runtime_compare_v2.json")
 # khoá trong "fixed" của file cấu hình -> tên tham số dòng lệnh (dest của argparse)
 CONFIG_KEYS = ("cpu_mean", "cpu_cv2", "post_frac", "io_mean", "p_fs", "p_db", "timeout", "calls", "mech", "launcher",
-               "horizon", "warmup")
+               "horizon", "warmup", "err_p")
 
 
 def main(argv=None) -> None:
@@ -288,6 +328,7 @@ def main(argv=None) -> None:
     p.add_argument("--p-fs", type=float, default=0.1)
     p.add_argument("--p-db", type=float, default=1.0, help="phần I/O mạng là truy vấn DB (còn lại là HTTP)")
     p.add_argument("--post-frac", type=float, default=0.2)
+    p.add_argument("--err-p", type=float, default=0.0, help="xác suất lỗi I/O của mỗi lời gọi")
     p.add_argument("--timeout", type=float, default=1000.0, help="ms, thời gian mô phỏng")
     p.add_argument("--calls", type=int, default=1)
     p.add_argument("--mech", choices=MECHS, default="gather")
@@ -312,12 +353,12 @@ def main(argv=None) -> None:
     if a.mech == "taskgroup" and not hasattr(asyncio, "TaskGroup"):
         sys.exit(f"taskgroup cần Python >= 3.11 (đang chạy {sys.version.split()[0]})")
     names = {"main": COMPARED, "all": COMPARED + BASELINES}.get(a.runtime, [a.runtime])
-    cols = ["X", "latency_mean", "latency_p99", "P_timeout", "P_reject", "P_error", "u_cpu"]
+    cols = ["X", "ts_mean", "ts_p99", "latency_mean", "P_timeout", "P_reject", "P_error", "u_core"]
     print(f"{'runtime':<14}" + "".join(f"{c:>16}" for c in cols))
     for name in names:
         runs = [run(name, a.lam, a.cpu_mean, a.io_mean, a.p_fs, a.p_db, a.post_frac, a.timeout, a.calls,
                     a.mech, a.horizon, a.warmup, a.seed + i, a.launcher, runtime_params=runtime_params,
-                    cpu_cv2=a.cpu_cv2)
+                    cpu_cv2=a.cpu_cv2, err_p=a.err_p)
                 for i in range(a.reps)]
         cells = []
         for c in cols:

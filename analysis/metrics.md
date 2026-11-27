@@ -56,6 +56,7 @@ Cách lấy mẫu chung:
 | X (goodput) | số request ok / span | request/ms | tốc độ, phục vụ đúng |
 | X_all | số request đã có kết quả (ok, timeout, reject, error) / span | request/ms | tốc độ |
 | latency_mean, latency_p95, latency_p99 | thời gian từ lúc request đến tới lúc mọi lời gọi con trả ok; p95, p99 theo nearest-rank; chỉ tính request ok | ms | thời gian |
+| ts_mean, ts_p99, ts_std, ts_n | t_s theo design 2 factor: thời gian từ lúc request đến tới lúc server trả phản hồi, cho MỌI phản hồi không phải reject (ok, error, và cả phản hồi đến muộn sau timeout); bỏ reject và request chưa xong lúc dừng; chỉ request đến sau warm-up | ms | thời gian |
 | P_timeout | số request hết giờ ở client (theo thời gian mô phỏng) / số request đến | tỉ lệ | không phục vụ được |
 | P_reject | số request bị server từ chối vì đủ K / số request đến | tỉ lệ | không phục vụ được |
 | P_error | số request lỗi (vd hết `db_timeout` khi chờ kết nối Hikari) / số request đến | tỉ lệ | phục vụ sai |
@@ -64,6 +65,7 @@ Cách lấy mẫu chung:
 | cancelled_calls | lời gọi con bị TaskGroup huỷ vì một lời gọi anh em lỗi | lời gọi | vòng đời tác vụ |
 | L_server | (1/T) ∫ số request trong server dt | request | theo thời gian |
 | u_cpu | mức bận trung bình của trạm CPU: core (spring), carrier (loom), event loop (node, bun, trung bình các worker với cluster), consumer (mq) | tỉ lệ | tài nguyên |
+| busy_cpu, u_core | busy_cpu = số server CPU bận trung bình (tổng thời gian bận / thời gian đo); u_core = busy_cpu / machine_cores (4): mức bận trên 4 core cho mọi cơ chế, nên node (1 event loop) không vượt 0.25 | tỉ lệ | tài nguyên |
 | u_threads, Lq_threads | mức bận và độ dài hàng chờ thread Tomcat (spring) | tỉ lệ; request | tài nguyên |
 | u_db, Lq_db, db_timeouts | mức bận, hàng chờ pool Hikari; số lần hết giờ chờ kết nối (spring, loom) | tỉ lệ; request; lần | tài nguyên |
 | u_pool, Lq_pool | mức bận, hàng chờ libuv thread pool (node, node_cluster, bun) | tỉ lệ; request | tài nguyên |

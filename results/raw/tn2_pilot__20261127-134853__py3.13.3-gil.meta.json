@@ -1,0 +1,82 @@
+{
+  "csv": "tn2_pilot__20261127-134853__py3.13.3-gil.csv",
+  "git_commit": "b8e1a88aa522994726ef334de494e93a18b36327",
+  "git_dirty": true,
+  "config": {
+    "name": "tn2_pilot",
+    "description": "Chạy thử TN2 với 3 lần lặp để vẽ đồ thị warm-up và chọn l (analysis/warmup.py). Design 2 factor (M, lambda). EL = node (1 event loop), KT = py_nogil (Python 3.13t, pool 8 kernel thread, giữ thread suốt lúc chờ I/O, CPU FIFO không chia thời gian), VT = loom (4 carrier, p_pin = 0). c ~ Exp(1 ms), c1 = 0.8c, c2 = 0.2c; w ~ Exp(10 ms) là trạm trễ không giới hạn (p_fs = p_db = 0); err_p = 0.01; queue_l = K = 1000 đếm mọi request trong server; t_out = 1000 ms; cs = 0; 4 core. Capacity lý thuyết (request/ms): EL 1/c = 1.0; KT min(4/1, 8/11) = 0.727; VT 4/1 = 4.0. sim_t = 60000 ms, warm-up l = 1000 ms (chọn từ đồ thị analysis/warmup.py trên tn2_pilot). CÙNG bộ seed cho mọi tổ hợp (CRN). Đơn vị ms, lam là request/ms.",
+    "scenario": "runtime",
+    "fixed": {
+      "cpu_mean": 1.0,
+      "cpu_cv2": 1.0,
+      "post_frac": 0.2,
+      "io_mean": 10.0,
+      "p_fs": 0.0,
+      "p_db": 0.0,
+      "err_p": 0.01,
+      "timeout": 1000.0,
+      "calls": 1,
+      "mech": "gather",
+      "launcher": "run",
+      "horizon": 60000,
+      "warmup": 1000,
+      "series_bin": 1000.0,
+      "machine_cores": 4,
+      "runtime_params": {
+        "node": {
+          "workers": 1,
+          "pool_size": 4,
+          "K": 1000
+        },
+        "py_nogil": {
+          "mode": "blocking",
+          "threads": 8,
+          "cores": 4,
+          "gil": false,
+          "quantum": null,
+          "K": 1000
+        },
+        "loom": {
+          "cores": 4,
+          "db_pool": null,
+          "p_pin": 0.0,
+          "jdk": 21,
+          "K": 1000
+        }
+      }
+    },
+    "factors": {
+      "runtime": [
+        "node",
+        "py_nogil",
+        "loom"
+      ],
+      "lam": [
+        0.4,
+        0.6,
+        0.7,
+        0.8,
+        0.9,
+        1.0,
+        1.2,
+        2.5,
+        3.8,
+        4.8
+      ]
+    },
+    "replications": 3,
+    "seed0": 1
+  },
+  "runtime": {
+    "python": "3.13.3",
+    "implementation": "CPython",
+    "free_threaded_build": false,
+    "gil_enabled": true,
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "machine": {
+    "arch": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16
+  }
+}
