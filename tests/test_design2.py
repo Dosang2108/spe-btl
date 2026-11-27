@@ -5,7 +5,8 @@ Ca suy biến (Bảng 15 của design):
     c2 = 0, w = 0          =>  EL (node) là M/M/1, VT (loom, 4 carrier) là M/M/4
     c = 0, threads = 8     =>  KT (py_nogil) là M/M/8 với thời gian phục vụ là w
 Bảo toàn: đến = ok + error + timeout + reject + còn dở, có cả lỗi do err_p.
-Đơn vị ms. Horizon ngắn để test chạy nhanh; sai số cho phép 8%.
+Đơn vị ms. Ca suy biến: 10 lần lặp (seed 201..210), giá trị lý thuyết phải nằm trong KTC 95% (phân phối t)
+của trung bình qua các lần lặp, và nửa độ rộng KTC <= 5% trung bình (design bảng 15, mục 9.4).
 """
 import csv
 import json
@@ -18,7 +19,6 @@ from common.stats import Tally, mean_ci
 from models.queues.analytic import mmck
 from scenarios.loadgen import run
 
-TOL = 0.08
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CFG = os.path.join(ROOT, "experiments", "configs")
 
@@ -30,8 +30,25 @@ def avg(runtime, metrics, reps=4, seed0=201, **kw):
     return {m: mean_ci([r[m] for r in runs])[0] for m in metrics.split()}
 
 
-def close(test, sim, ref, name, tol=TOL):
-    test.assertLessEqual(abs(sim - ref), tol * abs(ref), f"{name}: mô phỏng {sim:.5f} vs giải tích {ref:.5f}")
+REPS = 10            # số lần lặp của ca suy biến (design: m = 10)
+MAX_REL_HW = 0.05    # nửa độ rộng KTC 95% <= 5% trung bình (tiêu chí dừng của design)
+
+
+def replicate(runtime, reps=REPS, seed0=201, **kw):
+    """Chạy `reps` lần với seed seed0, seed0+1, ...; trả danh sách dict kết quả."""
+    kw.setdefault("horizon", 6000.0)
+    kw.setdefault("warmup", 500.0)
+    return [run(runtime, seed=seed0 + i, **kw) for i in range(reps)]
+
+
+def assert_in_ci(test, runs, metric, ref, name, max_rel_hw=MAX_REL_HW):
+    """Giá trị lý thuyết `ref` phải nằm trong KTC 95% (t) của trung bình `metric` qua các lần lặp."""
+    m, h = mean_ci([r[metric] for r in runs])
+    test.assertLessEqual(h, max_rel_hw * abs(m),
+                         f"{name}: KTC 95% quá rộng ({m:.5f} ± {h:.5f}, > {max_rel_hw:.0%} trung bình)")
+    test.assertLessEqual(abs(m - ref), h,
+                         f"{name}: lý thuyết {ref:.5f} nằm ngoài KTC 95% {m:.5f} ± {h:.5f}")
+    return m, h
 
 
 def load_cfg(name):
@@ -45,23 +62,24 @@ class TestDegenerate(unittest.TestCase):
     def test_el_is_mm1(self):
         lam = 0.7
         ref = mmck(lam, 1.0, 1, None)
-        s = avg("node", "ts_mean u_core", lam=lam, cpu_mean=1.0, **self.NOIO)
-        close(self, s["ts_mean"], ref["W"], "EL t_s = W của M/M/1")
-        close(self, s["u_core"], ref["U"] / 4, "EL u_core = U / 4")
+        runs = replicate("node", lam=lam, cpu_mean=1.0, horizon=15000.0, **self.NOIO)
+        assert_in_ci(self, runs, "ts_mean", ref["W"], "EL t_s = W của M/M/1")
+        assert_in_ci(self, runs, "u_core", ref["U"] / 4, "EL u_core = U / 4")
 
     def test_vt_is_mm4(self):
         lam = 3.0
         ref = mmck(lam, 1.0, 4, None)
-        s = avg("loom", "ts_mean u_core", lam=lam, cpu_mean=1.0, cores=4, db_pool=None, K=None, **self.NOIO)
-        close(self, s["ts_mean"], ref["W"], "VT t_s = W của M/M/4")
-        close(self, s["u_core"], ref["U"], "VT u_core = U của M/M/4")
+        runs = replicate("loom", lam=lam, cpu_mean=1.0, cores=4, db_pool=None, K=None, **self.NOIO)
+        assert_in_ci(self, runs, "ts_mean", ref["W"], "VT t_s = W của M/M/4")
+        assert_in_ci(self, runs, "u_core", ref["U"], "VT u_core = U của M/M/4")
 
     def test_kt_no_cpu_is_mm8_on_io(self):
         lam, w = 0.6, 10.0                  # rho = lam w / 8 = 0.75
         ref = mmck(lam, 1.0 / w, 8, None)
-        s = avg("py_nogil", "ts_mean", lam=lam, cpu_mean=0.0, io_mean=w, p_fs=0.0, p_db=0.0, post_frac=0.2,
-                timeout=None, threads=8, cores=4, quantum=None, horizon=15000.0)
-        close(self, s["ts_mean"], ref["W"], "KT t_s = W của M/M/8, phục vụ w")
+        runs = replicate("py_nogil", lam=lam, cpu_mean=0.0, io_mean=w, p_fs=0.0, p_db=0.0, post_frac=0.2,
+                         timeout=None, threads=8, cores=4, quantum=None, horizon=15000.0)
+        assert_in_ci(self, runs, "ts_mean", ref["W"], "KT t_s = W của M/M/8, phục vụ w")
+        assert_in_ci(self, runs, "busy_threads", ref["busy"], "KT số thread bận = lam w")
 
 
 class TestDesignMetrics(unittest.TestCase):
