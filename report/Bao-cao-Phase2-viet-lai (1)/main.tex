@@ -254,10 +254,10 @@
   \item Khi tải tăng tới và vượt capacity, $t_s$, $x$, tỉ lệ reject và timeout của mỗi cơ chế thay đổi ra sao, và tài nguyên nào bão hoà trước? (TN2.)
 \end{enumerate}
 
-Mục tiêu được đặt ở dạng so sánh trung lập: nhóm không xuất phát từ việc muốn chứng minh một cơ chế nào tốt hơn, mà muốn biết mỗi cơ chế mạnh ở đâu, yếu ở đâu và vì sao. Để trả lời, nhóm đã làm bốn việc:
+Mục tiêu là biết mỗi cơ chế mạnh ở đâu, yếu ở đâu và vì sao, không nhằm chứng minh trước một cơ chế tốt hơn. Để trả lời, nhóm đã làm bốn việc:
 \begin{itemize}
   \item xây dựng lớp giao tiếp non-blocking trên bkitevsim và xử lý các lỗi của công cụ ở tầng của nhóm;
-  \item mô hình hoá ba cơ chế thành mạng hàng đợi (các runtime khác của bản trước vẫn có trong mã nguồn và test);
+  \item mô hình hoá ba cơ chế thành mạng hàng đợi;
   \item xây dựng quy trình chạy ma trận thí nghiệm, ghi log thô kèm commit và cấu hình để có thể tái lập;
   \item kiểm chứng (verification) và thẩm định (validation) bộ mô phỏng bằng test tự động và công thức giải tích.
 \end{itemize}
@@ -289,19 +289,18 @@ VT & \code{loom}     & multi virtual thread & Spring + virtual thread (Loom), $p
 \end{tabularx}
 \end{table}
 
-Ở bản báo cáo trước, multi kernel thread được đại diện bởi Bun (4 event loop, không giữ thread khi chờ I/O) và mô hình \code{py_nogil} để số thread không giới hạn. Khi đó KT gần như trùng VT (ở $\lambda = 3{,}5$, I/O 50~ms: \code{py_nogil} 51,9~ms, Loom 52,2~ms), tức thí nghiệm không làm lộ đặc trưng của kernel thread là \emph{giữ thread khi chờ I/O}. Design hai factor sửa điều này bằng pool 8 thread. Các runtime khác (asyncio, Bun, Node.js cluster, Python có GIL, Spring platform thread) vẫn có trong mã nguồn và test nhưng không thuộc thí nghiệm chính.
 
-Cần phân biệt hệ thống thực với mô hình mô phỏng của nó. Bộ mô phỏng của nhóm được viết bằng asyncio, nhưng đó chỉ là chi tiết hiện thực, không phải đối tượng so sánh. Tương tự, hàng đợi là công cụ mô hình hoá: hành vi xếp hàng là thứ ta quan sát được khi chạy mô phỏng.
+Cần phân biệt hệ thống thực với mô hình mô phỏng của nó. Bộ mô phỏng của nhóm được viết bằng asyncio, nhưng đó chỉ là chi tiết hiện thực, không phải đối tượng so sánh.
 
 \subsection{Dịch vụ, kết quả và metric}\label{sec:metric}
-Hệ thống cung cấp một dịch vụ: \emph{xử lý một request và trả kết quả}. Mỗi request có đúng một trong năm kết quả: thành công trước hạn (\code{ok}); timeout phía client, khi server vẫn xử lý tiếp và gửi phản hồi muộn (\code{late_responses}); bị từ chối vì server đã có $queue_l$ request (\code{reject}); lỗi I/O với xác suất $err_p$ (\code{error}); và còn dở khi mô phỏng dừng (\code{in_flight}, chỉ dùng để kiểm tra bảo toàn). Design dùng ba metric chính (bảng~\ref{tab:metric}). Reject và timeout chỉ là số liệu phụ, dùng để giải thích khi vượt capacity.
+Hệ thống cung cấp một dịch vụ: \emph{xử lý một request và trả kết quả}. Mỗi request có đúng một trong năm kết quả: thành công trước hạn (ok); timeout phía client, trong khi server vẫn xử lý tiếp và sau đó gửi một phản hồi muộn; bị từ chối vì server đã có $queue_l$ request (reject); lỗi I/O với xác suất $err_p$ (error); và còn dở khi mô phỏng dừng (in-flight, chỉ dùng để kiểm tra bảo toàn). Design dùng ba metric chính (bảng~\ref{tab:metric}). Reject và timeout chỉ là số liệu phụ, dùng để giải thích khi vượt capacity.
 
 \begin{table}[H]
 \centering
 \caption{Metric của design hai factor}
 \label{tab:metric}
 \small
-\begin{tabularx}{\linewidth}{@{}P{2.6cm}P{4.2cm}P{0.9cm}L@{}}
+\begin{tabularx}{\linewidth}{@{}P{2.6cm}P{4.1cm}P{1.0cm}L@{}}
 \toprule
 \rowcolor{cHead}\textbf{Metric} & \textbf{Định nghĩa} & \textbf{Chiều} & \textbf{Ghi chú} \\
 \midrule
@@ -323,7 +322,7 @@ Có ba kỹ thuật đánh giá: mô hình giải tích, mô phỏng và đo đ�
   \item mô phỏng cho phép quét nhiều mức tải quanh và vượt capacity với chi phí thấp;
   \item mô phỏng lặp lại được với cùng chuỗi số ngẫu nhiên, nên ba cơ chế nhận đúng cùng một chuỗi request (common random numbers).
 \end{itemize}
-Theo nguyên tắc ``chưa được thẩm định thì mọi kết quả đánh giá đều đáng ngờ'', mô phỏng cần được đối chiếu với hai kỹ thuật còn lại. Mô hình giải tích được dùng để tính capacity của từng cơ chế (bảng~\ref{tab:capacity-lythuyet}), thẩm định công cụ DES và các trường hợp suy biến của mô hình (mục~\ref{sec:validation}). Đo đạc trên hệ thống thực (phần A của bài, thư mục \code{bench/}) chưa làm được; đây là hạn chế lớn nhất của báo cáo và được nêu rõ ở mục~\ref{sec:hethongthuc}.
+Theo nguyên tắc ``chưa được thẩm định thì mọi kết quả đánh giá đều đáng ngờ'', mô phỏng cần được đối chiếu với hai kỹ thuật còn lại. Mô hình giải tích được dùng để tính capacity của từng cơ chế (bảng~\ref{tab:capacity-lythuyet}), thẩm định công cụ DES và các trường hợp suy biến của mô hình (mục~\ref{sec:validation}). Đo đạc trên hệ thống thực (phần A của bài) chưa làm được; đây là hạn chế lớn nhất của báo cáo và được nêu rõ ở mục~\ref{sec:hethongthuc}.
 
 \subsection{Phạm vi và giả định}\label{sec:giadinh}
 Theo cách phân loại mô hình hệ thống, mỗi cơ chế là một mạng hàng đợi mở, động, ngẫu nhiên, thời gian liên tục. Đơn vị thời gian là ms; tốc độ đến $\lambda$ tính bằng request/ms. Máy có $c_n = 4$ core.
@@ -340,9 +339,9 @@ Theo cách phân loại mô hình hệ thống, mỗi cơ chế là một mạng
   \item Mọi cơ chế có cùng tốc độ thực thi. Kết quả vì vậy so sánh \emph{cấu trúc hàng đợi} của ba cơ chế, không dự báo giá trị tuyệt đối của một sản phẩm cụ thể.
 \end{enumerate}
 
-{\small\noindent\textbf{Nguồn.} JEP~444 Virtual Threads (scheduler FIFO, không time sharing); Node.js ``Don't Block the Event Loop''; Python \code{concurrent.futures.ThreadPoolExecutor} và PEP~703 (free-threaded CPython). Đường dẫn đầy đủ trong \code{models/runtimes/README.md}.\par}
+{\small\noindent\textbf{Nguồn.} JEP~444 Virtual Threads (scheduler FIFO, không time sharing); Node.js ``Don't Block the Event Loop''; Python \code{concurrent.futures.ThreadPoolExecutor} và PEP~703 (free-threaded CPython).\par}
 
-Ba giả định G6, G7, G8 là ba giả định về $c$, $cs$ và $queue_l$ đã được chốt cùng bên design (bảng~\ref{tab:gd-chot}). Cả ba chốt theo cách mã nguồn đang làm, không làm đổi capacity hay thứ tự giữa các cơ chế.
+Ba giả định G6, G7, G8 về $c$, $cs$ và $queue_l$ là các giá trị design tự chốt khi chưa có số đo (bảng~\ref{tab:gd-chot}).
 
 \begin{table}[H]
 \centering
@@ -355,7 +354,7 @@ Ba giả định G6, G7, G8 là ba giả định về $c$, $cs$ và $queue_l$ đ
 \midrule
 Thời gian CPU $c_1$, $c_2$ & $c$ mũ, trung bình 1~ms; $c_1 = 0{,}8c$, $c_2 = 0{,}2c$ & nhóm không đo được nên tự chọn; capacity chỉ dùng $c = c_1 + c_2$; giữ phân phối mũ để test suy biến so được với M/M/1 và M/M/4 \\
 Chi phí $cs_{ev}$, $cs_{nt}$, $cs_{vt}$ & cả ba bằng 0 & chưa đo hệ thống thật; đặt 0 và ghi là giả định dễ bảo vệ hơn một con số không có nguồn \\
-Cách đếm $queue_l$ & mọi request trong server: đang chờ, đang chạy CPU, đang chờ I/O & mã đã làm vậy (biến \code{n_in} trong \code{base.py}) cho cả 3 cơ chế; đúng nghĩa $K$ của M/M/c/K; chênh nhiều nhất $\lambda w = 48$ request, dưới 5\% của 1\,000 \\
+Cách đếm $queue_l$ & mọi request trong server: đang chờ, đang chạy CPU, đang chờ I/O & áp dụng như nhau cho cả 3 cơ chế; đúng nghĩa $K$ của M/M/c/K; so với cách chỉ đếm request đang chờ CPU, số đếm chênh trung bình $\lambda w$, nhiều nhất 48 request ở $\lambda = 4{,}8$, dưới 5\% của 1\,000 \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -366,7 +365,7 @@ Cách đếm $queue_l$ & mọi request trong server: đang chờ, đang chạy C
 Bộ mô phỏng gồm ba tầng. Tầng dưới cùng là bkitevsim, được dùng nguyên bản: sự kiện (\code{Event}), hàng đợi sự kiện LadderQueue, tiến trình luận lý (LP) dạng coroutine và vòng lặp sự kiện của công cụ. Tầng giữa là lớp giao tiếp non-blocking của nhóm; nó kế thừa hai lớp coroutine của bkitevsim và xử lý các lỗi của công cụ có ảnh hưởng tới kết quả (bảng~\ref{tab:bkloi}). Tầng trên cùng là mô hình của thí nghiệm: client sinh tải, server của ba cơ chế và bộ chạy ma trận thí nghiệm.
 
 \subsection{Sơ đồ lớp}\label{sec:solop}
-Hình~\ref{fig:solop} chỉ gồm các lớp tham gia TN1 và TN2. Các runtime của bản trước (asyncio, Bun, Node.js cluster, Python có GIL, Spring platform thread) và các kịch bản kênh, fan-out dùng chung hai tầng dưới nhưng không vẽ ở đây.
+Hình~\ref{fig:solop} chỉ gồm các lớp tham gia TN1 và TN2. Các kịch bản kênh và fan-out dùng chung hai tầng dưới nhưng không vẽ ở đây.
 
 \begin{figure}[!htb]
 \centering
@@ -440,9 +439,9 @@ So với bảng các lớp dự kiến ở Phase~1, phần hiện thực có b�
   \item \textbf{Các mẫu bất đồng bộ.} Client gom kết quả của các lời gọi con bằng một trong bốn cách: chờ lần lượt từng Future, \code{gather}, \code{as_completed} và \code{TaskGroup} (một lời gọi lỗi thì huỷ các lời gọi còn lại). TN1, TN2 dùng \code{gather} với một lời gọi mỗi request; với một lời gọi, bốn cách cho kết quả giống hệt nhau. Mô phỏng khởi chạy được bằng \code{asyncio.run}, \code{asyncio.Runner} hoặc một event loop tự tạo, và cả ba cho cùng kết quả với cùng seed.
 \end{itemize}
 
-\paragraph{Các lỗi của bkitevsim đã xử lý.} Khi đọc mã và chạy thử bkitevsim, nhóm tìm thấy một số lỗi làm sai kết quả mà không báo gì. Bảng~\ref{tab:bkloi} liệt kê các lỗi ảnh hưởng tới thí nghiệm. Nhóm không sửa mã gốc mà xử lý ở lớp kế thừa hoặc bằng tham số an toàn; mỗi lỗi có một test tái hiện, và test đó còn đạt nghĩa là lỗi vẫn còn trong bản bkitevsim đang dùng. Ngoài ra, mã gốc chỉ nhường quyền ba lần cho các coroutine trước khi tiến thời gian và chỉ ghi log khi một LP gặp lỗi; lớp \code{NBEventLoop} thay hai hành vi này như đã mô tả ở trên.
+\paragraph{Các lỗi của bkitevsim đã xử lý.} Khi đọc mã và chạy thử bkitevsim, nhóm tìm thấy một số lỗi làm sai kết quả mà không báo gì. Bảng~\ref{tab:bkloi} liệt kê các lỗi ảnh hưởng tới thí nghiệm. Nhóm không sửa mã gốc mà xử lý ở lớp kế thừa hoặc bằng tham số an toàn; mỗi lỗi có một test tái hiện, và test đó còn đạt nghĩa là lỗi vẫn còn trong bản bkitevsim đang dùng. Mã lỗi đánh theo danh sách nhóm lập khi đọc mã bkitevsim; hai lỗi B5 (timeout khi chờ event ném \code{NameError} vì hằng lỗi chưa được định nghĩa) và B6 (import sai thứ tự gây lỗi vòng import) cũng có test nhưng không ảnh hưởng tới kết quả, nên không có trong bảng. Ngoài ra, mã gốc chỉ nhường quyền ba lần cho các coroutine trước khi tiến thời gian và chỉ ghi log khi một LP gặp lỗi; lớp \code{NBEventLoop} thay hai hành vi này như đã mô tả ở trên.
 
-\begin{table}[!htbp]
+\begin{table}[H]
 \centering
 \caption{Các lỗi của bkitevsim ảnh hưởng tới thí nghiệm và cách nhóm xử lý}
 \label{tab:bkloi}
@@ -461,19 +460,53 @@ B11 & \code{Event} không có độ ưu tiên, trái yêu cầu hàng đợi the
 \end{table}
 \subsection{Luồng xử lý một request}\label{sec:luong}
 Hình~\ref{fig:luong} là sơ đồ tuần tự của một request.
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >=Stealth,
+  hd/.style={draw, align=center, minimum width=2.9cm, minimum height=0.8cm, fill=cHead},
+  msg/.style={->},
+  ret/.style={->, dashed},
+  nt/.style={align=left, anchor=west, font=\scriptsize\itshape, inner sep=1pt}]
+\def\xc{0}\def\xe{4.2}\def\xs{8.4}\def\xr{12.6}
+\node[hd] at (\xc,0) {\textbf{LoadClient}\\ tác vụ của request};
+\node[hd] at (\xe,0) {\textbf{NBEventLoop}\\ hàng đợi event, đồng hồ};
+\node[hd] at (\xs,0) {\textbf{RuntimeServer}\\ tác vụ phục vụ};
+\node[hd] at (\xr,0) {\textbf{SimResource}\\ loop, thread, core, carrier};
+\foreach \x in {\xc,\xe,\xs,\xr} \draw[dotted] (\x,-0.4) -- (\x,-15.1);
+\draw[msg] (\xe,-1.0) -- node[above]{event \texttt{GEN} tại $t_0$} (\xc,-1.0);
+\node[nt] at (\xc+0.1,-1.45) {tạo tác vụ cho request;\\ hẹn \texttt{GEN} kế tiếp sau Exp($\lambda$)};
+\draw[msg] (\xc,-2.5) -- node[above]{gửi \texttt{REQ} ($t_0$, $c_1$, $c_2$, $w$)} (\xe,-2.5);
+\draw[msg] (\xc,-3.2) -- node[above]{hẹn \texttt{\_\_TIMER\_\_} tại $t_0 + t_{out}$} (\xe,-3.2);
+\draw[msg] (\xe,-3.9) -- node[above]{event \texttt{REQ}} (\xs,-3.9);
+\node[nt] at (\xs+0.1,-4.4) {$n_\text{in} \ge K$: trả reject;\\ ngược lại tạo tác vụ phục vụ};
+\draw[msg] (\xs,-5.4) -- node[above]{xin server, chạy $c_1$} (\xr,-5.4);
+\draw[ret] (\xr,-6.1) -- node[above]{xong $c_1$, trả server} (\xs,-6.1);
+\node[nt] at (\xr+0.1,-5.75) {hết server:\\ xếp hàng FIFO};
+\draw[msg] (\xs,-6.9) -- node[above]{chờ I/O $w$ (trạm trễ)} (\xe,-6.9);
+\draw[ret] (\xe,-7.6) -- node[above]{xong I/O sau $w$} (\xs,-7.6);
+\node[nt] at (\xs+0.1,-8.1) {KT giữ thread trong lúc chờ;\\ EL, VT không giữ loop hay carrier};
+\draw[msg] (\xs,-9.1) -- node[above]{xin server, chạy $c_2$} (\xr,-9.1);
+\draw[ret] (\xr,-9.8) -- node[above]{xong $c_2$, trả server} (\xs,-9.8);
+\draw[msg] (\xs,-10.5) -- node[above]{phản hồi ok hoặc error} (\xe,-10.5);
+\draw[msg] (\xe,-11.2) -- node[above]{phản hồi tại $t_1$} (\xc,-11.2);
+\node[nt] at (\xc+0.1,-11.7) {huỷ hẹn giờ; ghi $t_s = t_1 - t_0$\\ (request đến sau warm-up)};
+\draw[dashed, rounded corners] (\xc-0.4,-12.6) rectangle (\xs+0.4,-14.9);
+\node[anchor=north east, font=\scriptsize\bfseries] at (\xs+0.3,-12.7) {nếu hết giờ trước khi có phản hồi};
+\draw[msg] (\xe,-13.5) -- node[above]{\texttt{\_\_TIMER\_\_} tại $t_0 + t_{out}$} (\xc,-13.5);
+\node[nt] at (\xc+0.1,-14.15) {request tính là timeout; server vẫn làm tiếp; phản hồi muộn\\ được đếm riêng và vẫn ghi $t_s$};
+\end{tikzpicture}
+\caption{Sơ đồ tuần tự xử lý một request (thời gian mô phỏng tăng từ trên xuống)}\label{fig:luong}
+\end{figure}
+
 \begin{enumerate}
   \item Event \code{GEN} đến client tại $t_0$. Client tạo một tác vụ asyncio riêng cho request và hẹn \code{GEN} kế tiếp sau một khoảng Exp($\lambda$). Client không chờ request trước xong (open-loop).
-  \item Tác vụ gửi \code{REQ} rồi chờ trên \code{recv(token, timeout)}; lời gọi này đặt một event \code{__TIMER__} tại $t_0 + T$.
+  \item Tác vụ gửi \code{REQ} rồi chờ trên \code{recv(token, timeout)}; lời gọi này đặt một event \code{__TIMER__} tại $t_0 + t_{out}$.
   \item Server từ chối (reject) nếu đang có $n_\text{in} \ge K$ request, với $K = queue_l = 1000$ ở cả ba cơ chế. Ngược lại, server tạo tác vụ \code{_serve} và cho request đi qua các trạm bằng \code{hold(res, dt)}. Nếu lời gọi I/O được đánh dấu lỗi (xác suất $err_p$), server vẫn chạy hết $c_1$, I/O, $c_2$ rồi mới trả \code{error}.
   \item Server trả lời bằng event mang tên token. Client ghi $t_s = t_1 - t_0$ cho mọi phản hồi không phải reject (ok và error).
   \item Nếu \code{__TIMER__} đến trước, request bị tính là timeout. Client vẫn giữ $t_0$ theo token; khi phản hồi muộn tới, nó được đếm vào \code{late_responses} và $t_s$ của nó vẫn được ghi, vì server đã làm xong request đó.
 \end{enumerate}
 
-\begin{figure}[!htb]
-  \centering
-  \makebox[\linewidth][c]{\includegraphics[width=1.1\linewidth]{figures/luong_request.png}}
-  \caption{Sơ đồ tuần tự xử lý một request (thời gian mô phỏng tăng từ trên xuống)}\label{fig:luong}
-\end{figure}
+
 
 
 % =============================================================================
@@ -494,7 +527,7 @@ Mọi cơ chế nhận cùng một request gồm ba phần: CPU trước I/O $c_
 \node[lab] at (-0.3,1.75) {(a) EL: Node.js, một event loop};
 \node (la) at (0,0) {$\lambda$};
 \node[q] (qa) at (1.4,0) {};
-\node[s] (ela) at (2.6,0) {loop\\$c=1$};
+\node[s] (ela) at (2.6,0) {loop\\$n=1$};
 \node[d] (ioa) at (5.4,0) {I/O $w$: trạm trễ $\infty$\\loop không bị giữ};
 \node (outa) at (8.6,-0.75) {trả lời};
 \draw[->] (la) -- (qa); \draw[->] (qa) -- (ela); \draw[->] (ela) -- node[above, font=\scriptsize]{$c_1$} (ioa);
@@ -505,9 +538,9 @@ Mọi cơ chế nhận cùng một request gồm ba phần: CPU trước I/O $c_
 \node[lab] at (-0.3,1.75) {(b) KT: Python 3.13t, pool 8 native thread};
 \node (lb) at (0,0) {$\lambda$};
 \node[q] (qb) at (1.4,0) {};
-\node[s, fill=black!8] (thb) at (2.6,0) {thread\\$c=8$};
+\node[s, fill=black!8] (thb) at (2.6,0) {thread\\$n=8$};
 \node[q] (qb2) at (4.1,0) {};
-\node[s] (cpub) at (5.3,0) {core\\$c=4$};
+\node[s] (cpub) at (5.3,0) {core\\$n=4$};
 \node[d] (iob) at (7.4,0) {I/O $w$\\thread bị chặn};
 \node (outb) at (10.2,-0.75) {trả thread};
 \draw[->] (lb) -- (qb); \draw[->] (qb) -- (thb); \draw[->] (thb) -- (qb2); \draw[->] (qb2) -- (cpub);
@@ -524,7 +557,7 @@ Mọi cơ chế nhận cùng một request gồm ba phần: CPU trước I/O $c_
 \node[lab] at (-0.3,1.75) {(c) VT: Loom, 4 carrier};
 \node (lc) at (0,0) {$\lambda$};
 \node[q] (qc) at (1.4,0) {};
-\node[s] (cc) at (2.6,0) {carrier\\$c=4$};
+\node[s] (cc) at (2.6,0) {carrier\\$n=4$};
 \node[d] (ioc) at (5.4,0) {I/O $w$: virtual thread park,\\carrier rảnh};
 \node (outc) at (8.6,-0.75) {trả lời};
 \draw[->] (lc) -- (qc); \draw[->] (qc) -- (cc); \draw[->] (cc) -- node[above, font=\scriptsize]{$c_1$} (ioc);
@@ -532,7 +565,7 @@ Mọi cơ chế nhận cùng một request gồm ba phần: CPU trước I/O $c_
 \draw[->] (cc.south) |- node[pos=0.75, below, font=\scriptsize]{sau $c_2$} (outc.west);
 \end{scope}
 \end{tikzpicture}
-\caption{Mạng hàng đợi của ba cơ chế. Cả ba có sức chứa chung $queue_l = 1000$ (đếm cả request đang chạy và đang chờ I/O); mọi trạm CPU là FIFO, không chia thời gian}\label{fig:runtime}
+\caption{Mạng hàng đợi của ba cơ chế; $n$ là số server của trạm. Cả ba có sức chứa chung $queue_l = 1000$ (đếm cả request đang chạy và đang chờ I/O); mọi trạm CPU là FIFO, không chia thời gian}\label{fig:runtime}
 \end{figure}
 
 \paragraph{EL (\code{node}).} Event loop là một server, FIFO, mỗi callback chạy tới khi xong. Request qua event loop hai lần: một lần cho $c_1$, một lần cho $c_2$. Ở giữa, request chờ I/O mà \emph{không giữ} event loop. Một request nặng CPU chặn mọi request phía sau (head-of-line blocking). Event loop chỉ dùng một core, nên mức bận trên 4 core không vượt $1/4$.
@@ -541,7 +574,7 @@ Mọi cơ chế nhận cùng một request gồm ba phần: CPU trước I/O $c_
 
 \paragraph{VT (\code{loom}).} Mỗi request một virtual thread, chạy FIFO trên 4 carrier. Carrier được nhả khi virtual thread chờ I/O, nên carrier chỉ bận trong phần CPU. $pin_p = 0$ nên không có request nào giữ carrier lúc chờ I/O.
 
-\paragraph{Capacity lý thuyết.} Áp dụng luật sử dụng $U = \lambda E[S]/c < 1$ cho từng trạm, với $cs = 0$ (giả định G7), cho capacity của mỗi cơ chế (bảng~\ref{tab:capacity-lythuyet}). Trạm đạt giới hạn trước là nút cổ chai. KT có capacity nhỏ nhất vì 8 thread bị giữ cả lúc chờ I/O: dù 4 core còn rảnh gần 82\%, không còn thread nào nhận request mới. Đây chính là khác biệt mà cấu hình cũ (số thread không giới hạn) không thể hiện.
+\paragraph{Capacity lý thuyết.} Áp dụng luật sử dụng $U = \lambda E[S]/n < 1$ cho từng trạm ($n$ là số server của trạm, $E[S]$ là thời gian một request chiếm một server), với $cs = 0$ (giả định G7), cho capacity của mỗi cơ chế (bảng~\ref{tab:capacity-lythuyet}). Trạm đạt giới hạn trước là nút cổ chai. KT có capacity nhỏ nhất vì 8 thread bị giữ cả lúc chờ I/O: dù 4 core còn rảnh gần 82\%, không còn thread nào nhận request mới.
 
 \begin{table}[!htb]
 \centering
@@ -575,15 +608,14 @@ Nhóm dùng workload tổng hợp (synthetic) do client open-loop \code{LoadClie
 \begin{itemize}
   \item \textbf{Đến:} quá trình Poisson tốc độ $\lambda$ (request/ms). Client không chờ request trước xong mới sinh request sau (open-loop), nên tải không bị server ``kìm'' lại.
   \item \textbf{CPU:} $c \sim$ Exp(trung bình 1~ms); $c_1 = 0{,}8c$ chạy trước I/O, $c_2 = 0{,}2c$ chạy sau I/O (giả định G6).
-  \item \textbf{I/O:} $w \sim$ Exp(trung bình $c \times r = 10$~ms), một lời gọi mỗi request. Với ví dụ cổng thanh toán, đó là lời gọi API ngân hàng.
+  \item \textbf{I/O:} $w \sim$ Exp(trung bình $c \times r = 10$~ms), một lời gọi mỗi request.
   \item \textbf{Lỗi I/O:} mỗi lời gọi lỗi với xác suất $err_p = 0{,}01$.
   \item \textbf{Timeout} phía client $t_{out} = 1000$~ms, tính theo thời gian mô phỏng.
 \end{itemize}
-So với bản trước, workload bỏ thời gian I/O 50 và 200~ms, bỏ tỉ lệ 5\% file, 19\% DB, 76\% HTTP và bỏ mức CPU biến động $c^2 = 10$.
 
 
 \subsection{Số ngẫu nhiên}
-Mỗi nguồn ngẫu nhiên có luồng riêng, khởi tạo từ SHA-256 của chuỗi ghép seed với tên luồng (ví dụ \code{"1:arrival"}). Các luồng là \code{arrival}, \code{cpu}, \code{io} và \code{io_err} (luồng mới cho lỗi I/O, luôn được rút để giữ CRN). Cùng seed thì mọi cơ chế nhận cùng chuỗi request, cùng $c$, $w$ và cùng tập request bị lỗi (common random numbers). Mỗi tổ hợp chạy 10 lần với seed 1--10.
+Mỗi nguồn ngẫu nhiên có luồng riêng, khởi tạo từ SHA-256 của chuỗi ghép seed với tên luồng (ví dụ \code{"1:arrival"}). Các luồng là \code{arrival}, \code{cpu}, \code{io} và \code{io_err} (lỗi I/O; luôn được rút kể cả khi $err_p = 0$ để giữ CRN). Cùng seed thì mọi cơ chế nhận cùng chuỗi request, cùng $c$, $w$ và cùng tập request bị lỗi (common random numbers). Mỗi tổ hợp chạy 10 lần với seed 1--10.
 
 
 \subsection{Độ dài mô phỏng và giai đoạn chuyển tiếp}\label{sec:warmup}
@@ -673,7 +705,7 @@ TN3 & như TN1, TN2 nhưng $r = 100$ & chỉ chạy nếu $M$ giải thích dư�
 \end{tabularx}
 \end{table}
 
-Cấu hình nằm ở \code{experiments/configs/tn1.json}, \code{tn2.json} và \code{tn2_pilot.json} (chạy thử, 3 lần lặp). Các file cấu hình cũ (\code{runtime_compare_v2.json} và các thí nghiệm phụ) được giữ nguyên để còn truy vết số liệu bản trước. Các kiểm chứng 6 hàng đợi, mạng Jackson, kênh blocking và non-blocking, fan-out không phụ thuộc workload của design nên không chạy lại.
+Trước TN1, TN2 nhóm chạy thử TN2 với 3 lần lặp để chọn độ dài warm-up (mục~\ref{sec:warmup}).
 
 \subsection{Phương pháp phân tích đầu ra}\label{sec:phantich}
 \paragraph{Ước lượng.} Với $m$ lần lặp và giá trị $Y_1, \ldots, Y_m$ của một metric, nhóm tính trung bình và khoảng tin cậy 95\%:
@@ -684,21 +716,22 @@ CI_{95\%}=\bar{Y}\pm t_{0.975,m-1}\frac{s_Y}{\sqrt{m}},
 \end{equation}
 trong đó $s_Y$ là độ lệch chuẩn mẫu. Hai cơ chế nhận cùng seed (CRN) nên khi so sánh, nhóm tính hiệu theo cặp trước rồi mới lấy KTC.
 
-\paragraph{Warm-up.} Chọn $l$ từ đồ thị trung bình trượt qua các lần lặp (mục~\ref{sec:workload}); chỉ request đến sau $l$ mới được tính vào $t_s$, $x$ và reject, timeout; $u$ là trung bình theo thời gian trên $[l, sim_t]$.
+\paragraph{Warm-up.} Chọn $l$ từ đồ thị trung bình trượt qua các lần lặp (mục~\ref{sec:warmup}); chỉ request đến sau $l$ mới được tính vào $t_s$, $x$ và reject, timeout; $u$ là trung bình theo thời gian trên $[l, sim_t]$.
 
 \paragraph{Tiêu chí dừng.} Nửa độ rộng KTC 95\% của $t_s$ trung bình phải $\le 5\%$ giá trị trung bình. Ô nào chưa đạt thì tăng số lần lặp cho ô đó.
 
 \paragraph{TN1: ANOVA hai factor có lặp.} Với $a = 3$ mức $M$, $b = 2$ mức $\lambda$ và $r = 10$ lần lặp, mô hình là $y_{ijk} = \mu + \alpha_j + \beta_i + \gamma_{ij} + e_{ijk}$. Tổng bình phương được tách thành $SST = SSA + SSB + SSAB + SSE$; phần trăm biến thiên của mỗi nguồn là $SS/SST$, và kiểm định $F = MS/MSE$ với bậc tự do $(a-1)$, $(b-1)$, $(a-1)(b-1)$ và $ab(r-1)$. Chương trình phân tích in bảng ANOVA và kiểm tra lại $SST$ bằng tổng các thành phần.
 
 \paragraph{TN2: hồi quy và capacity.} Ở vùng chưa quá tải, nhóm dùng hồi quy để mô tả xu hướng của $t_s$ theo $\lambda$. Với mỗi cơ chế, điểm hồi quy là $t_s$ trung bình của các mức $\lambda$ dưới 90\% capacity lý thuyết, gộp cả TN1 và TN2 để có đủ điểm: EL dùng sáu mức 0,15; 0,4; 0,58; 0,6; 0,7; 0,8; KT dùng bốn mức 0,15; 0,4; 0,58; 0,6 (dưới 0,654); VT dùng mười mức từ 0,15 tới 2,5. Mô hình chính là $t_s = b_0 + b_1/(1-\rho)$ với $\rho = \lambda/\text{capacity lý thuyết}$, vì theo lý thuyết hàng đợi thời gian chờ tăng theo $1/(1-\rho)$; mô hình đường thẳng $t_s = b_0 + b_1\lambda$ được tính kèm để so sánh. Hồi quy $x$ theo $\lambda$ chỉ dùng làm phép kiểm tra validation (mục~\ref{sec:validation}), vì dưới capacity $x = (1 - err_p)\lambda$ là điều đã biết trước. Usable capacity là $x$ lớn nhất trong các mức $\lambda$ có p99 của $t_s$ (trung bình qua các lần lặp) không vượt $t_{out}$. Capacity mô phỏng được ước lượng bằng $x_{srv} =$ (thời gian bận của trạm CPU)$/c$, tức số request server làm xong mỗi ms kể cả request client đã bỏ.
-\paragraph{Các request còn sót khi kết thúc.} $u$ là trung bình theo thời gian (diện tích dưới đường cong chia cho độ dài cửa sổ đo). Request chưa xong khi mô phỏng kết thúc được đếm riêng là \code{in_flight}, không tính vào $t_s$; với $sim_t = 60\,000$~ms, số này rất nhỏ so với số request đo được, trừ ở các ô quá tải nơi tối đa $queue_l = 1000$ request còn trong server.
+
+\paragraph{Các request còn sót khi kết thúc.} Request chưa xong khi mô phỏng kết thúc được đếm riêng là \code{in_flight}, không tính vào $t_s$; với $sim_t = 60\,000$~ms, số này rất nhỏ so với số request đo được, trừ ở các ô quá tải nơi tối đa $queue_l = 1000$ request còn trong server.
 
 % =============================================================================
 \section{Verification}\label{sec:verification}
 % =============================================================================
 Verification trả lời câu hỏi: mô hình có được hiện thực đúng như thiết kế hay không. Câu hỏi này cần được trả lời trước khi dùng số liệu để so sánh, vì có những lỗi không làm mô phỏng dừng nhưng làm sai thống kê, chẳng hạn một phản hồi bị giao hai lần, một request bị bỏ sót hoặc bộ đếm hàng chờ cập nhật sai. Nhóm dùng các kỹ thuật verification sau.
 
-\paragraph{Thiết kế module từ trên xuống và test theo module.} Mỗi module có bộ test riêng, bắt đầu từ bộ lập lịch sự kiện, cơ chế gửi và nhận, Future, timeout, cấp phát tài nguyên và độ ưu tiên event, rồi tới cách các runtime xử lý một request từ lúc nhận tới lúc trả kết quả. Bảng~\ref{tab:verification-tests} tóm tắt 89 test trong thư mục \code{tests/}: 75 test của bản trước và 14 test mới cho design hai factor (\code{test_design2.py}). Cả 89 test đạt trên Linux, CPython~3.12.3 (174~giây).
+\paragraph{Thiết kế module từ trên xuống và test theo module.} Mỗi module có bộ test riêng, bắt đầu từ bộ lập lịch sự kiện, cơ chế gửi và nhận, Future, timeout, cấp phát tài nguyên và độ ưu tiên event, rồi tới cách các runtime xử lý một request từ lúc nhận tới lúc trả kết quả. Bảng~\ref{tab:verification-tests} tóm tắt 89 test, trong đó 14 test dành riêng cho design hai factor. Cả 89 test đạt trên Linux, CPython~3.12.3 (174~giây).
 
 \begin{table}[!htbp]
 \centering
@@ -707,21 +740,21 @@ Verification trả lời câu hỏi: mô hình có được hiện thực đúng
 \small
 \begin{tabularx}{\linewidth}{@{}P{3.45cm}P{1.1cm}L@{}}
 \toprule
-\rowcolor{cHead}\textbf{File} & \textbf{Số test} & \textbf{Nội dung kiểm tra} \\
+\rowcolor{cHead}\textbf{Nhóm test} & \textbf{Số test} & \textbf{Nội dung kiểm tra} \\
 \midrule
-\code{test_}\newline\code{nbloop.py} & 14 & Thứ tự sự kiện, mailbox, Future, timeout, hàng chờ tài nguyên, tính lặp lại; độ ưu tiên event, kể cả khi phản hồi và timeout trùng đúng một thời điểm \\
-\code{test_bkitevsim_}\newline\code{bugs.py} & 7 & Tái hiện các lỗi B1, B2, B3, B5, B6, B11 của bkitevsim \\
-\code{test_}\newline\code{runtimes.py} & 46 & Giới hạn CPU, thread và I/O; cách chia thời gian; pinning; chi phí tạo thread; vòng đời request \\
-\code{test_}\newline\code{validation.py} & 4 & Các trường hợp có lời giải lý thuyết để so với mô phỏng \\
-\code{test_}\newline\code{mechanisms.py} & 4 & Callback thuần, pub/sub, stream có backpressure \\
-\code{test_}\newline\code{design2.py} & 14 & Ca suy biến của design (EL là M/M/1, VT là M/M/4, KT với $c = 0$ là M/M/8 phục vụ $w$; 10 lần lặp, giá trị lý thuyết phải nằm trong KTC 95\%); lỗi I/O $err_p$ (tỉ lệ, request lỗi vẫn chạy hết); bảo toàn có cả lỗi; $t_s$ gồm phản hồi muộn; $u$ trên 4 core; cấu hình TN1, TN2 đúng design; KT bão hoà ở $8/11$; chạy song song cho kết quả giống hệt; ANOVA trên dữ liệu biết trước \\
+Lớp non-blocking & 14 & Thứ tự sự kiện, mailbox, Future, timeout, hàng chờ tài nguyên, tính lặp lại; độ ưu tiên event, kể cả khi phản hồi và timeout trùng đúng một thời điểm \\
+Lỗi của bkitevsim & 7 & Tái hiện các lỗi B1, B2, B3, B5, B6, B11 của bkitevsim \\
+Mô hình runtime & 46 & Giới hạn CPU, thread và I/O; cách chia thời gian; pinning; chi phí tạo thread; vòng đời request \\
+Lời giải lý thuyết & 4 & Các trường hợp có lời giải lý thuyết để so với mô phỏng \\
+Cơ chế bổ sung & 4 & Callback thuần, pub/sub, stream có backpressure \\
+Design hai factor & 14 & Ca suy biến của design (EL là M/M/1, VT là M/M/4, KT với $c = 0$ là M/M/8 phục vụ $w$; 10 lần lặp, giá trị lý thuyết phải nằm trong KTC 95\%); lỗi I/O $err_p$ (tỉ lệ, request lỗi vẫn chạy hết); bảo toàn có cả lỗi; $t_s$ gồm phản hồi muộn; $u$ trên 4 core; cấu hình TN1, TN2 đúng design; KT bão hoà ở $8/11$; chạy song song cho kết quả giống hệt; ANOVA trên dữ liệu biết trước \\
 \midrule
 \textbf{Tổng cộng} & \textbf{89} & \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Riêng các test trong \code{test_bkitevsim_bugs.py} đạt nghĩa là chúng vẫn phát hiện đúng lỗi dự kiến, tức lỗi vẫn còn trong bkitevsim. Nếu một test trong số này bắt đầu thất bại, nhóm biết ngay công cụ đã thay đổi và cần xem lại phần xử lý ở tầng trên.
+Riêng các test tái hiện lỗi của bkitevsim đạt nghĩa là chúng vẫn phát hiện đúng lỗi dự kiến, tức lỗi vẫn còn trong bkitevsim. Nếu một test trong số này bắt đầu thất bại, nhóm biết ngay công cụ đã thay đổi và cần xem lại phần xử lý ở tầng trên.
 
 \paragraph{Tự kiểm tra trong mã (anti-bugging).} Mã tự kiểm tra trong lúc chạy: thời gian mô phỏng không được đi lùi (vi phạm thì ném \code{CausalityError}); mỗi thông điệp chỉ được giao một lần; khi CPU hoặc thread pool đã dùng hết số server thì request mới phải xếp hàng. Ngoài ra, mỗi lần chạy phải thoả quan hệ bảo toàn
 \begin{equation}
@@ -729,7 +762,7 @@ N_{\mathrm{arrivals}}=N_{\mathrm{ok}}+N_{\mathrm{timeout}}+
 N_{\mathrm{reject}}+N_{\mathrm{error}}+N_{\mathrm{in\_flight}},
 \label{eq:verification-conservation}
 \end{equation}
-tức mỗi request đến phải rơi vào đúng một trong năm trạng thái ở vế phải, và số request làm xong đúng không được vượt số request làm xong ($x \le X_{\mathrm{all}}$). Nhóm kiểm tra hai điều kiện này trên toàn bộ 1\,290 lần chạy của bốn ma trận runtime bản trước và trên 480 lần chạy của TN1, TN2 (kể cả 120 lần chạy thêm) (bảo toàn có thêm số lỗi do $err_p$); không có lần chạy nào vi phạm.
+tức mỗi request đến phải rơi vào đúng một trong năm trạng thái ở vế phải, và số request làm xong đúng không được vượt số request làm xong ($x \le X_{\mathrm{all}}$). Nhóm kiểm tra hai điều kiện này trên toàn bộ 480 lần chạy của TN1, TN2 (kể cả 120 lần chạy thêm, với vế phải có thêm số request lỗi do $err_p$); không có lần chạy nào vi phạm.
 
 \paragraph{Chạy trường hợp đơn giản và trường hợp suy biến.} Nhiều test đưa mô hình về trường hợp đơn giản có lời giải biết trước. Với ba cơ chế của design: cho $c_2 = 0$, $w = 0$ thì EL phải là M/M/1 và VT là M/M/4; cho $c = 0$ và 8 thread thì KT phải là M/M/8 với thời gian phục vụ là $w$. Theo design, tiêu chí đạt là giá trị lý thuyết nằm trong KTC 95\% của trung bình 10 lần lặp (phân phối $t$, $t_{0{,}975;9} = 2{,}262$). Test còn yêu cầu nửa độ rộng KTC không quá 5\% giá trị trung bình, giống tiêu chí dừng của thí nghiệm, để một KTC quá rộng không làm test đạt dễ dàng. Bảng~\ref{tab:suybien} là kết quả: cả sáu giá trị lý thuyết đều nằm trong KTC.
 
@@ -749,7 +782,7 @@ KT, $c = 0$, $w = 10$~ms, $\lambda = 0{,}6$, 15\,000~ms; M/M/8 & 11,785 & $11{,}
 \end{tabularx}
 \end{table}
 
-KTC 95\% có nghĩa là khoảng 1 trong 20 bộ seed sẽ cho một KTC không chứa giá trị lý thuyết dù mô hình đúng. Vì vậy test dùng một bộ seed cố định (201 tới 210; seed đầu 201 giữ nguyên như phiên bản test trước) để kết quả lặp lại được, không chọn seed theo kết quả. Với các runtime của bản trước: Loom không có I/O, hoặc ghim toàn bộ ở JDK~21, phải cho kết quả của M/M/$c$ trên các carrier; Bun một Worker phải trùng Node.js; một core phải cho kết quả của M/M/1; kịch bản fan-out với một server, không mất phản hồi và không timeout phải cho cùng một kết quả với mọi cơ chế gom kết quả. Các test này không thuộc design hai factor và vẫn dùng ngưỡng sai số tương đối 8\%. Trước khi viết mô hình, nhóm cũng chạy ba demo gốc của bkitevsim và đọc trace sự kiện để hiểu cách công cụ giao event.
+KTC 95\% có nghĩa là khoảng 1 trong 20 bộ seed sẽ cho một KTC không chứa giá trị lý thuyết dù mô hình đúng. Vì vậy test dùng một bộ seed cố định (201 tới 210) để kết quả lặp lại được, không chọn seed theo kết quả. Bộ test còn kiểm tra các mô hình runtime khác có trong bộ mô phỏng: Loom không có I/O, hoặc ghim toàn bộ ở JDK~21, phải cho kết quả của M/M/$c$ trên các carrier; Bun một Worker phải trùng Node.js; một core phải cho kết quả của M/M/1; kịch bản fan-out với một server, không mất phản hồi và không timeout phải cho cùng một kết quả với mọi cơ chế gom kết quả. Các test này nằm ngoài design hai factor và dùng ngưỡng sai số tương đối 8\%. Trước khi viết mô hình, nhóm cũng chạy ba demo gốc của bkitevsim và đọc trace sự kiện để hiểu cách công cụ giao event.
 
 \paragraph{Độc lập với seed.} Nếu kết quả phụ thuộc vào một bộ seed cụ thể thì hai nhóm seed khác nhau sẽ cho hai trung bình khác nhau rõ rệt. Nhóm chia 10 lần lặp của TN1 thành seed 1--5 và seed 6--10, rồi tính trung bình và KTC 95\% của $t_s$ cho từng nửa ở mỗi ô ($t_{0{,}975;4} = 2{,}776$). Ở cả 6 ô, trung bình của mỗi nửa nằm trong KTC của nửa kia (bảng~\ref{tab:seed}).
 
@@ -777,21 +810,19 @@ VT & 0,58 & $10{,}98 \pm 0{,}08$ & $11{,}02 \pm 0{,}15$ \\
 \paragraph{Kiểm tra tính nhất quán.} Một mô phỏng đúng phải cho cùng kết quả khi chỉ những thứ không liên quan thay đổi:
 \begin{itemize}
   \item ba cách khởi chạy (\code{asyncio.run}, \code{Runner}, custom event loop) cho kết quả giống hệt nhau với cùng seed;
-  \item chạy ma trận song song nhiều process (\code{--jobs}) cho CSV giống hệt chạy tuần tự, trừ cột thời gian chạy thực;
+  \item chạy song song nhiều process cho kết quả giống hệt chạy tuần tự, chỉ khác thời gian chạy thực;
   \item thêm lỗi I/O không làm đổi workload: với cùng seed, $t_s$ trung bình khi $err_p = 0{,}05$ và khi $err_p = 0$ giống hệt nhau, vì lỗi được rút từ luồng số ngẫu nhiên riêng và request lỗi vẫn đi hết $c_1$, I/O, $c_2$;
-  \item ở bản trước, thí nghiệm chính tám runtime, thí nghiệm ghim carrier và thí nghiệm chi phí tạo thread được chạy lại độc lập trên Linux với CPython~3.12.3, so với lần đầu trên Windows~11 với CPython~3.13.3. Mọi số đếm, độ trễ và goodput giống hệt nhau; chỉ các trung bình theo thời gian lệch ở chữ số có nghĩa thứ 14, tức sai số làm tròn của số thực dấu phẩy động;
-  \item thí nghiệm \code{gil_smoke} chạy cùng một mô phỏng trên CPython~3.13.3 có GIL và bản bỏ GIL. Cả 6 cặp lần chạy cho goodput, độ trễ, tỉ lệ thất bại và số event giống hệt nhau; chỉ thời gian chạy thực khác (0,39--0,49~s với bản có GIL, 0,59--1,41~s với bản bỏ GIL);
-  \item những cấu hình trùng nhau giữa hai thí nghiệm khác nhau cũng cho cùng kết quả: Spring 200 thread trong thí nghiệm quét số thread khớp với Spring trong thí nghiệm chính; Loom chạy JDK~24 trong thí nghiệm ghim carrier khớp với Loom không ghim trong thí nghiệm chính;
-  \item sau khi thêm độ ưu tiên event (sửa B11), các lần chạy \code{channel}, \code{fanout} và \code{gil_smoke} trước và sau commit cho mọi metric giống hệt, đúng như thiết kế: không đặt độ ưu tiên thì thứ tự giao không đổi.
+  \item mã nguồn nộp tái lập đúng log của thí nghiệm: ba lần chạy TN1 ở $\lambda = 0{,}58$, seed 1, được chạy lại trên Linux với CPython~3.12.3 và cho mọi cột kết quả trùng từng chữ số với log sinh trên Windows~11 với CPython~3.13.3;
+  \item cùng một mô phỏng được chạy trên CPython~3.13.3 có GIL và bản bỏ GIL. Cả 6 cặp lần chạy cho goodput, độ trễ, tỉ lệ thất bại và số event giống hệt nhau; chỉ thời gian chạy thực khác (0,39--0,49~s với bản có GIL, 0,59--1,41~s với bản bỏ GIL).
 \end{itemize}
-Như vậy, trong các môi trường đã thử, kết quả mô phỏng không phụ thuộc vào hệ điều hành, phiên bản Python hay việc có GIL.
+Như vậy, trong các môi trường đã thử, kết quả mô phỏng không phụ thuộc vào hệ điều hành, phiên bản Python, cách khởi chạy, việc chạy song song hay việc có GIL.
 
 % =============================================================================
 \section{Validation}\label{sec:validation}
 % =============================================================================
 Nếu verification hỏi chương trình có làm đúng những quy tắc đã viết hay không, thì validation hỏi tiếp: những quy tắc đó có tạo ra hành vi giống hệ thống cần nghiên cứu hay không. Có ba khía cạnh cần thẩm định:
 \begin{itemize}
-  \item \textbf{giả định}: G1--G8 ở mục~\ref{sec:giadinh}, mỗi giả định có nguồn từ tài liệu của runtime tương ứng;
+  \item \textbf{giả định}: G1--G3 về cách mỗi runtime xếp hàng và giữ thread dựa trên tài liệu của runtime đó (nguồn ở mục~\ref{sec:giadinh}); G4--G10 là lựa chọn của design, chưa có số đo để kiểm tra;
   \item \textbf{giá trị và phân phối của tham số đầu vào}: các tham số hệ thống lấy theo cấu hình mặc định có nguồn; các tham số workload là mức quét, chưa có số đo;
   \item \textbf{kết quả đầu ra và kết luận}: được đối chiếu với ba nguồn là kết quả lý thuyết, số đo trên hệ thống thực và trực giác chuyên môn, trình bày dưới đây.
 \end{itemize}
@@ -799,7 +830,7 @@ Nếu verification hỏi chương trình có làm đúng những quy tắc đã 
 \subsection{So với kết quả lý thuyết}
 \paragraph{Sáu mô hình hàng đợi đơn.} Trước hết cần chắc chắn bản thân công cụ DES cho kết quả đúng. Nhóm dùng sáu mô hình M/M/1, M/M/1/K, M/M/$\infty$, M/M/n/n, M/M/c và M/M/c/K vì chúng có công thức giải tích. Với cùng $\lambda$ và $\mu$, chương trình giải tích tính thời gian trung bình trong hệ thống $W$, số request trung bình $L$, độ dài hàng chờ $L_q$, mức sử dụng $U$, xác suất bị từ chối $P_{\mathrm{block}}$ và thông lượng $X$; bộ mô phỏng chạy cùng tham số nhiều lần rồi so với các giá trị này.
 
-Ma trận \code{queue_validation.json} gồm hai mức tải $\lambda=0{,}5$ và $0{,}9$, tốc độ phục vụ $\mu=1$, thời gian mô phỏng 20\,000 và warm-up 1\,000 đơn vị thời gian. Mỗi mô hình ở mỗi mức tải chạy 10 lần, tổng cộng 120 lần. Bảng~\ref{tab:validation-queue} trích kết quả tại $\lambda=0{,}9$; số sau dấu $\pm$ là nửa độ rộng khoảng tin cậy 95\%.
+Ma trận kiểm chứng gồm hai mức tải $\lambda=0{,}5$ và $0{,}9$, tốc độ phục vụ $\mu=1$, thời gian mô phỏng 20\,000 và warm-up 1\,000 đơn vị thời gian. Mỗi mô hình ở mỗi mức tải chạy 10 lần, tổng cộng 120 lần. Bảng~\ref{tab:validation-queue} trích kết quả tại $\lambda=0{,}9$; số sau dấu $\pm$ là nửa độ rộng khoảng tin cậy 95\%.
 
 \begin{table}[!htbp]
 \centering
@@ -842,26 +873,26 @@ Phép không đạt là xác suất từ chối của M/M/2/6 tại $\lambda=0{,
 \end{tabularx}
 \end{table}
 
-\paragraph{Các cơ chế callback, pub/sub và stream.} Ba cơ chế bổ sung theo diễn đàn môn học cũng được đối chiếu với kết quả tính trước (\code{python manage.py mechanisms}):
+\paragraph{Các cơ chế callback, pub/sub và stream.} Ba cơ chế bổ sung theo diễn đàn môn học cũng được đối chiếu với kết quả tính trước:
 \begin{itemize}
   \item server thuần callback với $\lambda = 0{,}8$, $\mu = 1$ cho $W = 5{,}27 \pm 0{,}39$, khớp với $W = 1/(\mu - \lambda) = 5$ của M/M/1;
   \item broker pub/sub chuyển 600 tin tới 3 subscriber; mọi subscriber nhận đủ, đúng thứ tự, độ trễ đúng bằng hai lần độ trễ mạng (4~ms);
   \item stream có thông lượng đúng bằng $\min(B/s, \mu_c)$: 0,1 tin/ms khi bên đọc nhanh và 0,051 tin/ms (lý thuyết 0,05) khi bên đọc chậm; số byte chưa được xác nhận không bao giờ vượt ngưỡng high-water cộng một tin (9\,000 byte), tức backpressure hoạt động đúng.
 \end{itemize}
 
-\paragraph{Trường hợp suy biến của mô hình runtime.} Như đã nêu ở mục~\ref{sec:verification}, các mô hình runtime khi đưa về trường hợp suy biến (không I/O, một core, một Worker) đều cho kết quả của M/M/1 hoặc M/M/$c$. Ngoài ra, test \code{test_validation.py} còn kiểm tra mạng Jackson hai trạm so với công thức dạng tích.
+\paragraph{Trường hợp suy biến của mô hình runtime.} Như đã nêu ở mục~\ref{sec:verification}, các mô hình runtime khi đưa về trường hợp suy biến (không I/O, một core, một Worker) đều cho kết quả của M/M/1 hoặc M/M/$c$. Ngoài ra, một test còn kiểm tra mạng Jackson hai trạm so với công thức dạng tích.
 
 \subsection{So với hệ thống thực}\label{sec:hethongthuc}
-Để biết mô phỏng có phản ánh đúng một server thực hay không, cần xây cùng một dịch vụ trên các runtime, gửi cùng workload rồi đo throughput, độ trễ, mức sử dụng CPU, số thread và số kết nối I/O. Các số đo này còn cho biết thời gian CPU, thời gian I/O và chi phí tài nguyên thực, dùng để hiệu chỉnh tham số mô hình thay cho các hệ số tốc độ giả định.
+Để biết mô phỏng có phản ánh đúng một server thực hay không, cần xây cùng một dịch vụ trên các runtime, gửi cùng workload rồi đo throughput, độ trễ, mức sử dụng CPU, số thread và số kết nối I/O. Các số đo này còn cho biết thời gian CPU, thời gian I/O và chi phí tài nguyên thực, dùng để hiệu chỉnh tham số mô hình thay cho các giá trị đang giả định ($c$, $cs$).
 
-Hiện thư mục \code{bench/} mới có quy trình đo, chưa có mã benchmark và số đo trên hệ thống thực. Vì vậy, \textbf{mô hình chưa được validation bằng số liệu thực}. Kết quả hiện có phù hợp để so sánh các cách tổ chức hàng đợi và tài nguyên trong mô phỏng, nhưng chưa đủ để dự báo một ứng dụng Node.js, Python 3.13t hay Spring Boot với Loom cụ thể đạt bao nhiêu request/giây trên máy thật. Ba giả định G6--G8 (đặc biệt $c = 1$~ms và $cs = 0$) chính là những chỗ số đo thật sẽ thay đổi trước tiên.
+Hiện nhóm mới có quy trình đo, chưa có chương trình benchmark và số đo trên hệ thống thực. Vì vậy, \textbf{mô hình chưa được validation bằng số liệu thực}. Kết quả hiện có phù hợp để so sánh các cách tổ chức hàng đợi và tài nguyên trong mô phỏng, nhưng chưa đủ để dự báo một ứng dụng Node.js, Python 3.13t hay Spring Boot với Loom cụ thể đạt bao nhiêu request/giây trên máy thật. Ba giả định G6--G8 (đặc biệt $c = 1$~ms và $cs = 0$) chính là những chỗ số đo thật sẽ thay đổi trước tiên.
 
 \subsection{So với trực giác chuyên môn}
 Cách kiểm tra thứ ba là xem kết quả có khớp với những gì người hiểu từng kiến trúc sẽ kỳ vọng hay không, và với những gì lý thuyết hàng đợi dự báo trước (bảng~\ref{tab:capacity-lythuyet}).
 \begin{itemize}
   \item \textbf{Capacity mô phỏng khớp lý thuyết.} Số request server làm xong mỗi ms ở mức tải cao nhất, tính từ thời gian bận của trạm CPU, là 1,000 (EL), 0,728 (KT) và 4,000 (VT) request/ms, so với lý thuyết 1,0; 0,727; 4,0 (bảng~\ref{tab:capacity}). KT bão hoà quanh 0,73 request/ms đúng như dự báo, dù 4 core lúc đó chỉ bận 18\%.
   \item \textbf{$u$ của EL không vượt 25\%.} Event loop chỉ dùng một core: $u$ của EL tăng đúng bằng $\lambda c / 4$ và dừng ở 0,250 từ $\lambda = 1{,}2$ (bảng~\ref{tab:tn2-u}).
-  \item \textbf{$x$ không vượt $\lambda$.} Ở mọi ô, $x \le \lambda (1 - err_p)$; dưới capacity, hồi quy $x = b_0 + b_1\lambda$ cho $b_1 = 0{,}990$ (EL), 0,987 (KT), 0,991 (VT), $b_0 \approx 0$ và $R^2 = 1{,}000$, đúng bằng $1 - err_p$.
+  \item \textbf{$x$ không vượt $\lambda$.} Ở mọi ô, $x < \lambda$; dưới capacity, hồi quy $x = b_0 + b_1\lambda$ trên các mức TN2 dưới 90\% capacity cho $b_1 = 0{,}990$ (EL, 4 mức), 0,987 (KT, chỉ 2 mức nên $R^2$ không có ý nghĩa) và 0,991 (VT, 8 mức), $b_0 \approx 0$ và $R^2 = 1{,}000$, đúng bằng $1 - err_p$.
   \item \textbf{Quá tải: $t_s \approx queue_l / \text{capacity}$.} Khi vượt capacity, hàng chờ đầy tới $queue_l = 1000$ và theo luật Little, $t_s \approx 1000/\text{capacity}$: VT $1000/4 = 250$~ms (đo được 248~ms ở $\lambda = 4{,}8$), EL $1000/1 = 1000$~ms (đo được 993--1\,001~ms), KT $1000/0{,}727 \approx 1375$~ms (đo được 1\,359--1\,375~ms).
 \end{itemize}
 Có một kết quả thoạt nhìn phản trực giác và vì vậy được kiểm tra kỹ: khi vượt capacity, $x$ của KT không dừng ở 0,727 mà \emph{về 0}, trong khi $x$ của EL còn khoảng 0,5. Nguyên nhân là điểm cuối ở trên: với KT, $t_s \approx 1375$~ms lớn hơn $t_{out} = 1000$~ms nên gần như mọi request đều đến client sau hạn; với EL, $t_s \approx 1000$~ms nằm sát hạn nên khoảng một nửa còn kịp. Server vẫn làm việc hết công suất (KT 0,728 request/ms), nhưng toàn là phản hồi muộn. Đây là hệ quả của giả định G9 (server không huỷ request khi client đã timeout), đúng với một server thực không có cơ chế huỷ.
@@ -870,9 +901,9 @@ Có một kết quả thoạt nhìn phản trực giác và vì vậy được k
 \section{Kết quả và đánh giá}\label{sec:ketqua}
 % =============================================================================
 \subsection{Số liệu và cách đọc}
-Mục này dùng hai thí nghiệm của design: TN1 (\code{tn1.json}, 60 lần chạy) và TN2 (\code{tn2.json}, 300 lần chạy, cộng 120 lần chạy thêm cho ô KT ở $\lambda = 0{,}7$, \code{tn2_extra_kt07.json}). Tất cả chạy trên Windows~11 với CPython~3.13.3 ngày 27/11/2026; log thô và file \code{.meta.json} nằm trong \code{results/raw/}. Mỗi lần chạy dài 60\,000~ms, bỏ 14\,000~ms đầu (mục~\ref{sec:warmup}). Số sau dấu $\pm$ là nửa độ rộng khoảng tin cậy 95\% theo phân phối $t$ qua các lần lặp. Theo design, mục này trình bày bảy hình và bảng: warm-up (hình~\ref{fig:welch}), ANOVA, capacity, $t_s$, $x$, reject và timeout, và $u$ theo $\lambda$.
+Mục này dùng hai thí nghiệm của design: TN1 (60 lần chạy) và TN2 (300 lần chạy, cộng 120 lần chạy thêm cho ô KT ở $\lambda = 0{,}7$). Tất cả chạy trên Windows~11 với CPython~3.13.3 ngày 27/11/2026; mỗi file log thô kèm commit và cấu hình đã dùng. Mỗi lần chạy dài 60\,000~ms, bỏ 14\,000~ms đầu (mục~\ref{sec:warmup}). Số sau dấu $\pm$ là nửa độ rộng khoảng tin cậy 95\% theo phân phối $t$ qua các lần lặp. Theo design, mục này trình bày bảy hình và bảng: warm-up (hình~\ref{fig:welch}), ANOVA, capacity, $t_s$, $x$, reject và timeout, và $u$ theo $\lambda$.
 
-\paragraph{Tiêu chí dừng.} 29/30 ô đạt tiêu chí nửa độ rộng KTC 95\% của $t_s$ trung bình $\le 5\%$. Ô KT ở $\lambda = 0{,}7$ ($\rho = 0{,}96$) chỉ đạt 18\% với 10 lần lặp; sau khi chạy thêm tới 130 lần lặp, $t_s = 39{,}89 \pm 1{,}32$~ms (3{,}3\%), đạt tiêu chí. Ô EL ở $\lambda = 1{,}0$ nằm đúng tại capacity của EL ($\rho = 1$): hàng đợi không có trạng thái dừng, $t_s$ trôi theo độ dài mô phỏng và nửa độ rộng KTC khoảng 37\%. Tăng số lần lặp không làm ô này hội tụ, nên nhóm giữ 10 lần lặp và ghi rõ: con số $t_s$ của ô này chỉ cho biết ``đã ở điểm gãy'', không phải một giá trị dừng.
+\paragraph{Tiêu chí dừng.} Với 10 lần lặp, 28/30 ô của TN2 đạt tiêu chí nửa độ rộng KTC 95\% của $t_s$ trung bình $\le 5\%$; cả 6 ô của TN1 đều đạt. Ô KT ở $\lambda = 0{,}7$ ($\rho = 0{,}96$) có nửa độ rộng 18\% với 10 lần lặp; sau khi chạy thêm tới 130 lần lặp, $t_s = 39{,}89 \pm 1{,}32$~ms (3{,}3\%), đạt tiêu chí, nâng số ô đạt lên 29/30. Ô còn lại là EL ở $\lambda = 1{,}0$, nằm đúng tại capacity của EL ($\rho = 1$): hàng đợi không có trạng thái dừng, $t_s$ trôi theo độ dài mô phỏng và nửa độ rộng KTC khoảng 37\%. Tăng số lần lặp không làm ô này hội tụ, nên nhóm giữ 10 lần lặp và ghi rõ: con số $t_s$ của ô này chỉ cho biết ``đã ở điểm gãy'', không phải một giá trị dừng.
 
 \subsection{TN1: ANOVA hai factor}\label{sec:anova}
 Bảng~\ref{tab:tn1-mean} là trung bình và độ lệch chuẩn của $t_s$ ở 6 ô; bảng~\ref{tab:anova} là ANOVA hai factor có lặp ($a = 3$, $b = 2$, $r = 10$) trên $t_s$ trung bình của mỗi lần chạy. Độ lệch chuẩn $\sigma$ được tính trên từng request trong một lần chạy rồi lấy trung bình qua 10 lần lặp. Ở tải thấp $\sigma \approx 10$~ms, đúng bằng độ lệch chuẩn của $c + w$ khi $c \sim \text{Exp}(1)$ và $w \sim \text{Exp}(10)$ ($\sqrt{1 + 100} \approx 10{,}05$~ms): biến thiên chủ yếu đến từ thời gian I/O, không phải từ hàng chờ.
@@ -994,7 +1025,7 @@ Hình~\ref{fig:tn2-ts} và~\ref{fig:tn2-p99} cho $t_s$ trung bình và phân v�
 \begin{itemize}
   \item \textbf{Dưới tải vừa, ba cơ chế gần như bằng nhau.} Ở $\lambda = 0{,}4$, $t_s$ là 11,90 (EL), 11,24 (KT) và 10,99~ms (VT), đều sát mức tối thiểu $c + w = 11$~ms. Khác biệt dưới 1~ms là phần chờ ở trạm đông khách nhất.
   \item \textbf{Mỗi cơ chế gãy đúng ở capacity của nó.} KT tăng từ 14,7~ms ($\lambda = 0{,}6$) lên khoảng 40~ms ($\lambda = 0{,}7$) rồi nhảy lên 1\,359~ms ở $\lambda = 0{,}8$; EL tăng dần tới 25~ms ở $\lambda = 0{,}9$ rồi lên 273~ms ở $\lambda = 1{,}0$ và 993~ms ở $\lambda = 1{,}2$; VT gần như phẳng ở 11~ms tới $\lambda = 2{,}5$, lên 17,8~ms ở 3,8 ($\rho = 0{,}95$) và 248~ms ở 4,8.
-  \item \textbf{Sau điểm gãy, $t_s$ bị chặn bởi $queue_l$, không tăng mãi.} Như mục~\ref{sec:validation} đã giải thích, $t_s \approx queue_l / \text{capacity}$ và gần như không đổi theo $\lambda$ nữa: phần tải vượt capacity bị reject. Phân vị 99 cho cùng bức tranh: dưới capacity khoảng 47--58~ms, sau capacity khoảng 1\,075~ms (EL), 1\,470~ms (KT) và 287~ms (VT).
+  \item \textbf{Sau điểm gãy, $t_s$ bị chặn bởi $queue_l$, không tăng mãi.} Như mục~\ref{sec:validation} đã giải thích, $t_s \approx queue_l / \text{capacity}$ và gần như không đổi theo $\lambda$ nữa: phần tải vượt capacity bị reject. Phân vị 99 cho cùng bức tranh: ở các mức tải còn xa capacity khoảng 47--58~ms; sát capacity tăng lên 90~ms (EL ở $\lambda = 0{,}9$), 137~ms (KT ở $\lambda = 0{,}7$) và 553~ms (EL ở $\lambda = 1{,}0$); sau capacity khoảng 1\,075~ms (EL), 1\,470~ms (KT) và 287~ms (VT).
   \item \textbf{Độ lệch chuẩn cho cùng kết luận với trung bình.} Dưới capacity, $\sigma$ của cả ba cơ chế khoảng 10~ms, tức biến thiên do thời gian I/O; $\sigma$ chỉ tăng khi hàng chờ bắt đầu dài: KT lên 31,4~ms ở $\lambda = 0{,}7$, EL lên 18,8~ms ở $\lambda = 0{,}9$. Ô EL ở $\lambda = 1{,}0$ có $\sigma = 138{,}6$~ms và dao động mạnh giữa các lần lặp vì không có trạng thái dừng. Khi quá tải, $\sigma$ của EL khoảng 31~ms và của KT khoảng 40~ms, rất nhỏ so với $t_s$ trung bình 1\,000--1\,375~ms: $t_s$ khi đó gần như cố định ở $queue_l/\text{capacity}$.
 \end{itemize}
 
@@ -1023,7 +1054,7 @@ VT & 0,15--2,5 (10) & 10{,}75 & 0{,}20 & 0{,}966 & 10{,}90 & 0{,}14 & 0{,}878 \\
 Dưới capacity, $x = 0{,}99\lambda$ ở cả ba cơ chế (hình~\ref{fig:tn2-x}). Trên capacity, ba cơ chế suy giảm theo ba kiểu khác nhau:
 \begin{itemize}
   \item \textbf{VT} giữ $x$ ở mức capacity: 3,93 request/ms ở $\lambda = 4{,}8$, vì $t_s \approx 250$~ms vẫn xa hạn 1\,000~ms. Phần tải thừa bị reject (16,7\%) thay vì làm chậm mọi request.
-  \item \textbf{EL} giảm còn khoảng 0,5 request/ms (0,58 ở $\lambda = 1{,}2$, 0,49 ở $\lambda = 4{,}8$): server vẫn làm 1 request/ms nhưng $t_s \approx 1000$~ms sát hạn, nên khoảng một nửa phản hồi đến muộn.
+  \item \textbf{EL} giảm còn khoảng 0,5 request/ms (0,58 ở $\lambda = 1{,}2$, 0,49 ở $\lambda = 4{,}8$): server vẫn làm 1 request/ms nhưng $t_s \approx 1000$~ms sát hạn, nên 39--48\% số request được nhận vào có phản hồi đến muộn.
   \item \textbf{KT} sụp về 0: server vẫn làm 0,728 request/ms nhưng $t_s \approx 1375$~ms vượt hạn, nên gần như mọi phản hồi đều muộn ($x = 0{,}0001$ ở $\lambda = 0{,}8$, đúng 0 từ $\lambda = 0{,}9$). Đây là kết quả quan trọng nhất của TN2: với $queue_l = 1000$ và $t_{out} = 1000$~ms, cơ chế nào có capacity dưới $queue_l/t_{out} = 1$ request/ms sẽ mất toàn bộ thông lượng hữu ích ngay khi quá tải.
 \end{itemize}
 
@@ -1081,7 +1112,7 @@ VT (Loom) & dùng đủ 4 core và nhả carrier khi chờ I/O; capacity 4,0; $t
 Với workload của design ($c = 1$~ms, $w = 10$~ms), thứ tự về khả năng chịu tải là VT (4,0), rồi EL (1,0), rồi KT (0,727). Ở tải thấp, $t_s$ của ba cơ chế gần như ngang nhau; ở tải trung bình, thứ tự $t_s$ phụ thuộc mức tải tương đối so với capacity của từng cơ chế (tương tác $M \times \lambda$ ở TN1).
 
 \subsection{Kênh blocking và non-blocking}\label{sec:kenh}
-Hai mục cuối giữ ngắn gọn kết quả về các cơ chế bất đồng bộ mà đề yêu cầu; chúng không phụ thuộc workload của design nên không chạy lại. Ở mức cả hệ thống, KT là blocking còn EL và VT là non-blocking. Thí nghiệm \code{channel_mode_x_load} tách riêng cơ chế này trong một kênh hai bên. Job đến sender theo Poisson($\lambda$), được sender chuẩn bị trong Exp($\mu_p$) rồi gửi cho receiver; receiver có buffer sức chứa $K = 5$ (tính cả tin đang xử lý), xử lý trong Exp($\mu_r$) rồi trả lời. Với $\mu_p = \mu_r = 1$:
+Hai mục cuối giữ ngắn gọn kết quả về các cơ chế bất đồng bộ mà đề yêu cầu; chúng không dùng workload của design. Ở mức cả hệ thống, KT là blocking còn EL và VT là non-blocking. Thí nghiệm kênh truyền tách riêng cơ chế này trong một kênh hai bên. Job đến sender theo Poisson($\lambda$), được sender chuẩn bị trong Exp($\mu_p$) rồi gửi cho receiver; receiver có buffer sức chứa $K = 5$ (tính cả tin đang xử lý), xử lý trong Exp($\mu_r$) rồi trả lời. Với $\mu_p = \mu_r = 1$:
 \begin{itemize}
   \item \textbf{blocking}: sender gửi xong phải đứng chờ trả lời rồi mới lấy job kế tiếp;
   \item \textbf{non-blocking}: sender gửi xong làm job kế tiếp ngay, một tác vụ riêng thu các trả lời.
@@ -1108,10 +1139,10 @@ Hai mục cuối giữ ngắn gọn kết quả về các cơ chế bất đồn
 
 Bảng~\ref{tab:kenh} cho thấy rõ cái giá của blocking. Ở chế độ blocking, sender bị giữ gấp đôi thời gian nó thực sự làm việc: một nửa thời gian bị giữ là đứng chờ receiver. Trần của sender vì vậy giảm từ 1 xuống 0,5 job/ms. Ở $\lambda = 0{,}45$, sender blocking đã bận 90\%, nên độ trễ lên 15,7~ms và p95 lên 43,5~ms, gấp khoảng 4--5 lần non-blocking. Non-blocking không mất thời gian chờ, nhưng đổi lại phải chịu mất tin khi buffer của receiver đầy (1,16\% ở $\lambda = 0{,}45$), còn blocking không bao giờ mất tin vì mỗi lúc chỉ có tối đa một tin đang chờ ở receiver.
 
-Đây cũng là điều thầy nhấn mạnh trên diễn đàn: non-blocking chuyển trách nhiệm quản lý giao tiếp và bảo đảm nhất quán lên tầng ứng dụng. Ứng dụng non-blocking phải tự xử lý các tin bị bỏ (gửi lại, báo lỗi hoặc tăng buffer), còn ứng dụng blocking được cơ chế chờ ``bảo vệ'' sẵn nhưng phải trả bằng độ trễ và năng lực xử lý. Mọi số liệu trong bảng đều khớp với lời giải giải tích ở bảng~\ref{tab:validation-channel}.
+Đây cũng là điều giảng viên nhấn mạnh trên diễn đàn: non-blocking chuyển trách nhiệm quản lý giao tiếp và bảo đảm nhất quán lên tầng ứng dụng. Ứng dụng non-blocking phải tự xử lý các tin bị bỏ (gửi lại, báo lỗi hoặc tăng buffer), còn ứng dụng blocking được cơ chế chờ ``bảo vệ'' sẵn nhưng phải trả bằng độ trễ và năng lực xử lý. Mọi số liệu trong bảng đều khớp với lời giải giải tích ở bảng~\ref{tab:validation-channel}.
 
 \subsection{Các cơ chế gom kết quả khi fan-out}\label{sec:fanout}
-Thí nghiệm \code{fanout_mechanisms} so sánh bốn cách mà một client asyncio gom kết quả khi gửi song song $N = 3$ yêu cầu con tới 3 server. Yêu cầu gốc đến theo Poisson với $\lambda = 0{,}3$; mỗi server là một hàng FIFO với $\mu_s = 1$; mỗi kết quả con phải được client xử lý trên một CPU với $\mu_c = 5$; mỗi yêu cầu con có timeout 8~ms theo thời gian mô phỏng. Yêu cầu gốc chỉ thành công khi nhận đủ 3 kết quả hợp lệ.
+Thí nghiệm fan-out so sánh bốn cách mà một client asyncio gom kết quả khi gửi song song $N = 3$ yêu cầu con tới 3 server. Yêu cầu gốc đến theo Poisson với $\lambda = 0{,}3$; mỗi server là một hàng FIFO với $\mu_s = 1$; mỗi kết quả con phải được client xử lý trên một CPU với $\mu_c = 5$; mỗi yêu cầu con có timeout 8~ms theo thời gian mô phỏng. Yêu cầu gốc chỉ thành công khi nhận đủ 3 kết quả hợp lệ.
 \begin{itemize}
   \item \code{future}: gửi hết rồi chờ từng future theo thứ tự gửi, xử lý từng kết quả;
   \item \code{gather}: chờ đủ 3 kết quả rồi mới xử lý;
@@ -1144,7 +1175,7 @@ Bảng~\ref{tab:fanout} cho ba nhận xét.
   \item \textbf{Huỷ ở client không cứu được công việc đã gửi đi.} \code{taskgroup} huỷ các tác vụ con còn lại khi một tác vụ lỗi, nhưng phần thời gian server phục vụ những yêu cầu đã bị bỏ vẫn là 0,43\%, y như \code{gather} và \code{as_completed}. Huỷ chỉ dừng việc chờ ở client; yêu cầu đã gửi thì server vẫn làm. Đây cùng một bài học với hiện tượng $x$ của KT về 0 khi quá tải (mục~\ref{sec:tn2-x}).
 \end{itemize}
 
-Tỉ lệ thất bại của \code{future} thấp hơn các cơ chế khác (0,61\% so với 1,19\%) nhưng không nên đọc là ưu điểm. Trong mã hiện tại, timeout của mỗi yêu cầu con trong \code{future} bắt đầu tính từ lúc client bắt đầu chờ nó, không phải từ lúc gửi; các yêu cầu con sau vì vậy có hạn chót dài hơn 8~ms. Muốn so sánh công bằng, cần cho mọi cơ chế cùng tính hạn chót từ lúc gửi.
+Tỉ lệ thất bại của \code{future} thấp hơn các cơ chế khác (0,61\% so với 1,19\%) nhưng không nên đọc là ưu điểm. Trong mô hình hiện tại, timeout của mỗi yêu cầu con trong \code{future} bắt đầu tính từ lúc client bắt đầu chờ nó, không phải từ lúc gửi; các yêu cầu con sau vì vậy có hạn chót dài hơn 8~ms. Muốn so sánh công bằng, cần cho mọi cơ chế cùng tính hạn chót từ lúc gửi.
 
 % =============================================================================
 \section{Hạn chế}\label{sec:hanche}
@@ -1163,7 +1194,7 @@ Nhóm đã xây dựng một bộ mô phỏng sự kiện rời rạc trên bkit
 
 Trả lời ba câu hỏi nghiên cứu:
 \begin{enumerate}[label=Q\arabic*.]
-  \item \textbf{$M$ ảnh hưởng thật tới $t_s$.} Ở TN1, $M$ giải thích 26{,}7\% biến thiên của $t_s$, $\lambda$ 45{,}0\% và tương tác 24{,}6\%, sai số chỉ 3{,}7\%; không cần TN3. Ở tải thấp ba cơ chế gần như bằng nhau (khoảng 11~ms); ở 80\% capacity của KT, VT nhanh nhất (11,0~ms), rồi EL (12,9~ms), rồi KT (13,8~ms).
+  \item \textbf{$M$ ảnh hưởng thật tới $t_s$.} Ở TN1, $M$ giải thích 26{,}7\% biến thiên của $t_s$, $\lambda$ 45{,}0\% và tương tác 24{,}6\%, sai số chỉ 3{,}7\%; không cần TN3. Ở tải thấp ba cơ chế gần như bằng nhau (khoảng 11~ms); ở 80\% capacity của KT, VT nhanh nhất (11,00~ms), rồi EL (12,95~ms), rồi KT (13,83~ms).
   \item \textbf{Capacity mô phỏng khớp lý thuyết:} EL 1,000, KT 0,728, VT 4,000 request/ms, so với $1/c$, $\min(c_n/c; nthrd_n/(c + w)) = 0{,}727$ và $pthrd_n/c$. KT có capacity thấp nhất vì giữ thread trong lúc chờ I/O, dù 4 core chỉ bận 18\%.
   \item \textbf{Khi vượt capacity}, $t_s \approx queue_l/\text{capacity}$ (EL 1\,000~ms, KT 1\,375~ms, VT 250~ms) và phần tải thừa bị reject theo $1 - \text{capacity}/\lambda$. VT giữ $x$ ở capacity và EL mất khoảng một nửa. KT mất toàn bộ thông lượng hữu ích vì với $queue_l = 1000$ và $t_{out} = 1000$~ms, $t_s \approx queue_l/\text{capacity} = 1375$~ms vượt hạn; cơ chế nào có capacity dưới $queue_l/t_{out} = 1$ request/ms đều gặp hiện tượng này, còn với $queue_l$ nhỏ hơn hoặc $t_{out}$ lớn hơn thì KT vẫn giữ $x$ ở mức capacity khi quá tải (mục~\ref{sec:hanche}). Trạm bão hoà trước là event loop (EL), pool thread (KT) và 4 carrier (VT); với KT, nhìn mức sử dụng CPU sẽ kết luận sai.
 \end{enumerate}
