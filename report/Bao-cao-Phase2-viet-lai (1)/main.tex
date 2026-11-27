@@ -717,7 +717,7 @@ trong đó $s_Y$ là độ lệch chuẩn mẫu. Hai cơ chế nhận cùng seed
 % =============================================================================
 Verification trả lời câu hỏi: mô hình có được hiện thực đúng như thiết kế hay không. Câu hỏi này cần được trả lời trước khi dùng số liệu để so sánh, vì có những lỗi không làm mô phỏng dừng nhưng làm sai thống kê, chẳng hạn một phản hồi bị giao hai lần, một request bị bỏ sót hoặc bộ đếm hàng chờ cập nhật sai. Nhóm dùng các kỹ thuật verification sau.
 
-\paragraph{Thiết kế module từ trên xuống và test theo module.} Mỗi module có bộ test riêng, bắt đầu từ bộ lập lịch sự kiện, cơ chế gửi và nhận, Future, timeout, cấp phát tài nguyên và độ ưu tiên event, rồi tới cách các runtime xử lý một request từ lúc nhận tới lúc trả kết quả. Bảng~\ref{tab:verification-tests} tóm tắt 89 test, trong đó 14 test dành riêng cho design hai factor. Cả 89 test đạt trên Linux, CPython~3.12.3 (174~giây).
+\paragraph{Thiết kế module từ trên xuống và test theo module.} Mỗi module có bộ test riêng, bắt đầu từ bộ lập lịch sự kiện, cơ chế gửi và nhận, Future, timeout, cấp phát tài nguyên và độ ưu tiên event, rồi tới cách các runtime xử lý một request từ lúc nhận tới lúc trả kết quả. Bảng~\ref{tab:verification-tests} tóm tắt 89 test, trong đó 14 test dành riêng cho design hai factor. Cả 89 test đạt trên Linux, CPython~3.12.3 (186~giây).
 
 \begin{table}[!htbp]
 \centering
@@ -1263,7 +1263,7 @@ Mỗi lần chạy ma trận ghi một file CSV (mỗi dòng là một lần ch�
 \end{table}
 
 \subsection{Thời gian chạy}
-Các số dưới đây là tổng cột \code{run_wall_s} của mọi lần chạy trong log của nhóm, sinh trên máy Windows~11, CPython~3.13.3, CPU Intel 16 luồng: chạy thử TN2 (90 lần chạy) khoảng 5\,940~giây (99 phút); TN1 (60 lần chạy) khoảng 1\,201~giây (20 phút; trung bình 20~giây, lâu nhất 50~giây mỗi lần chạy); TN2 (300 lần chạy) khoảng 22\,179~giây (6,2 giờ; trung bình 74~giây, lâu nhất 243~giây); phần chạy thêm cho KT (120 lần chạy) khoảng 5\,004~giây (83 phút). Các lần chạy ở mức tải cao lâu hơn vì có nhiều event hơn. Đây là thời gian khi các lần chạy nối tiếp nhau; tham số \code{--jobs N} chia các lần chạy cho $N$ process, nên trên máy chạy nhiều process song song, thời gian chờ thực tế xấp xỉ các tổng trên chia cho số lần chạy song song. Bộ 89 test chạy hết khoảng 174~giây trên máy Linux dùng để kiểm tra lại bản cuối (CPython~3.12.3).
+Các số dưới đây là tổng cột \code{run_wall_s} của mọi lần chạy trong log của nhóm, sinh trên máy Windows~11, CPython~3.13.3, CPU Intel 16 luồng: chạy thử TN2 (90 lần chạy) khoảng 5\,940~giây (99 phút); TN1 (60 lần chạy) khoảng 1\,201~giây (20 phút; trung bình 20~giây, lâu nhất 50~giây mỗi lần chạy); TN2 (300 lần chạy) khoảng 22\,179~giây (6,2 giờ; trung bình 74~giây, lâu nhất 243~giây); phần chạy thêm cho KT (120 lần chạy) khoảng 5\,004~giây (83 phút). Các lần chạy ở mức tải cao lâu hơn vì có nhiều event hơn. Đây là thời gian khi các lần chạy nối tiếp nhau; tham số \code{--jobs N} chia các lần chạy cho $N$ process, nên trên máy chạy nhiều process song song, thời gian chờ thực tế xấp xỉ các tổng trên chia cho số lần chạy song song. Bộ 89 test chạy hết khoảng 186~giây trên máy Linux dùng để kiểm tra lại bản cuối (CPython~3.12.3).
 
 % =============================================================================
 \section{Cấu trúc gói nộp}\label{app:zip}
