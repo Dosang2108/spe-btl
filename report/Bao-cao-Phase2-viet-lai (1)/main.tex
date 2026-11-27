@@ -717,28 +717,7 @@ trong đó $s_Y$ là độ lệch chuẩn mẫu; với $m = 10$, $t_{0{,}975;9} 
 % =============================================================================
 Verification trả lời câu hỏi: mô hình có được hiện thực đúng như thiết kế hay không. Câu hỏi này cần được trả lời trước khi dùng số liệu để so sánh, vì có những lỗi không làm mô phỏng dừng nhưng làm sai thống kê, chẳng hạn một phản hồi bị giao hai lần, một request bị bỏ sót hoặc bộ đếm hàng chờ cập nhật sai. Nhóm dùng các kỹ thuật verification sau.
 
-\paragraph{Thiết kế module từ trên xuống và test theo module.} Mỗi module có bộ test riêng, bắt đầu từ bộ lập lịch sự kiện, cơ chế gửi và nhận, Future, timeout, cấp phát tài nguyên và độ ưu tiên event, rồi tới cách các runtime xử lý một request từ lúc nhận tới lúc trả kết quả. Bảng~\ref{tab:verification-tests} tóm tắt 89 test, trong đó 14 test dành riêng cho design hai factor. Cả 89 test đạt trên Linux, CPython~3.12.3 (186~giây).
-
-\begin{table}[!htbp]
-\centering
-\caption{Các nhóm test của bộ mô phỏng}
-\label{tab:verification-tests}
-\small
-\begin{tabularx}{\linewidth}{@{}P{3.45cm}P{1.1cm}L@{}}
-\toprule
-\rowcolor{cHead}\textbf{Nhóm test} & \textbf{Số test} & \textbf{Nội dung kiểm tra} \\
-\midrule
-Lớp non-blocking & 14 & Thứ tự sự kiện, mailbox, Future, timeout, hàng chờ tài nguyên, tính lặp lại; độ ưu tiên event, kể cả khi phản hồi và timeout trùng đúng một thời điểm \\
-Lỗi của bkitevsim & 7 & Tái hiện các lỗi B1, B2, B3, B5, B6, B11 của bkitevsim \\
-Mô hình runtime & 46 & Giới hạn CPU, thread và I/O; cách chia thời gian; pinning; chi phí tạo thread; vòng đời request \\
-Lời giải lý thuyết & 4 & Các trường hợp có lời giải lý thuyết để so với mô phỏng \\
-Cơ chế bổ sung & 4 & Callback thuần, pub/sub, stream có backpressure \\
-Design hai factor & 14 & Ca suy biến của design (EL là M/M/1, VT là M/M/4, KT với $c = 0$ là M/M/8 phục vụ $w$; 10 lần lặp, giá trị lý thuyết phải nằm trong KTC 95\%); lỗi I/O $err_p$ (tỉ lệ, request lỗi vẫn chạy hết); bảo toàn có cả lỗi; $t_s$ gồm phản hồi muộn; $u$ trên 4 core; cấu hình TN1, TN2 đúng design; KT bão hoà ở $8/11$; chạy song song cho kết quả giống hệt; ANOVA trên dữ liệu biết trước \\
-\midrule
-\textbf{Tổng cộng} & \textbf{89} & \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\paragraph{Thiết kế module từ trên xuống và test theo module.} Mỗi module có bộ test riêng, bắt đầu từ bộ lập lịch sự kiện, cơ chế gửi và nhận, Future, timeout, cấp phát tài nguyên và độ ưu tiên event, rồi tới cách các runtime xử lý một request từ lúc nhận tới lúc trả kết quả. Bộ mô phỏng có 89 test: 14 test cho lớp non-blocking, 7 test tái hiện lỗi của bkitevsim, 46 test cho mô hình runtime, 4 test so với lời giải lý thuyết, 4 test cho các cơ chế bổ sung và 14 test dành riêng cho design hai factor. Cả 89 test đạt trên Linux, CPython~3.12.3 (186~giây).
 
 Riêng các test tái hiện lỗi của bkitevsim đạt nghĩa là chúng vẫn phát hiện đúng lỗi dự kiến, tức lỗi vẫn còn trong bkitevsim. Nếu một test trong số này bắt đầu thất bại, nhóm biết ngay công cụ đã thay đổi và cần xem lại phần xử lý ở tầng trên.
 
@@ -810,7 +789,7 @@ Nếu verification hỏi chương trình có làm đúng những quy tắc đã 
 \begin{itemize}
   \item \textbf{giả định}: G1--G3 về cách mỗi runtime xếp hàng và giữ thread dựa trên tài liệu của runtime đó (nguồn ở mục~\ref{sec:giadinh}); G4--G10 là lựa chọn của design, chưa có số đo để kiểm tra;
   \item \textbf{giá trị và phân phối của tham số đầu vào}: các tham số hệ thống lấy theo cấu hình mặc định có nguồn; các tham số workload là mức quét, chưa có số đo;
-  \item \textbf{kết quả đầu ra và kết luận}: được đối chiếu với ba nguồn là kết quả lý thuyết, số đo trên hệ thống thực và trực giác chuyên môn, trình bày dưới đây.
+  \item \textbf{kết quả đầu ra và kết luận}: được đối chiếu với ba nguồn là kết quả lý thuyết, số đo trên hệ thống thực và kinh nghiệm chuyên môn, trình bày dưới đây.
 \end{itemize}
 
 \subsection{So với kết quả lý thuyết}
@@ -873,7 +852,7 @@ Phép không đạt là xác suất từ chối của M/M/2/6 tại $\lambda=0{,
 
 Hiện nhóm mới có quy trình đo, chưa có chương trình benchmark và số đo trên hệ thống thực. Vì vậy, \textbf{mô hình chưa được validation bằng số liệu thực}. Kết quả hiện có phù hợp để so sánh các cách tổ chức hàng đợi và tài nguyên trong mô phỏng, nhưng chưa đủ để dự báo một ứng dụng Node.js, Python 3.13t hay Spring Boot với Loom cụ thể đạt bao nhiêu request/giây trên máy thật. Ba giả định G6--G8 (đặc biệt $c = 1$~ms và $cs = 0$) chính là những chỗ số đo thật sẽ thay đổi trước tiên.
 
-\subsection{So với trực giác chuyên môn}
+\subsection{So với kinh nghiệm chuyên môn}
 Cách kiểm tra thứ ba là xem kết quả có khớp với những gì người hiểu từng kiến trúc sẽ kỳ vọng hay không, và với những gì lý thuyết hàng đợi dự báo trước (bảng~\ref{tab:capacity-lythuyet}).
 \begin{itemize}
   \item \textbf{Capacity mô phỏng khớp lý thuyết.} Số request server làm xong mỗi ms ở mức tải cao nhất, tính từ thời gian bận của trạm CPU, là 1,000 (EL), 0,728 (KT) và 4,000 (VT) request/ms, so với lý thuyết 1,0; 0,727; 4,0 (bảng~\ref{tab:capacity}). KT bão hoà quanh 0,73 request/ms đúng như dự báo, dù 4 core lúc đó chỉ bận 18\%.
@@ -881,7 +860,7 @@ Cách kiểm tra thứ ba là xem kết quả có khớp với những gì ngư�
   \item \textbf{$x$ không vượt $\lambda$.} Ở mọi ô, $x < \lambda$; dưới capacity, hồi quy $x = b_0 + b_1\lambda$ trên các mức TN2 dưới 90\% capacity cho $b_1 = 0{,}990$ (EL, 4 mức), 0,987 (KT, chỉ 2 mức nên $R^2$ không có ý nghĩa) và 0,991 (VT, 8 mức), $b_0 \approx 0$ và $R^2 = 1{,}000$, đúng bằng $1 - err_p$.
   \item \textbf{Quá tải: $t_s \approx queue_l / \text{capacity}$.} Khi vượt capacity, hàng chờ đầy tới $queue_l = 1000$ và theo luật Little, $t_s \approx 1000/\text{capacity}$: VT $1000/4 = 250$~ms (đo được 248~ms ở $\lambda = 4{,}8$), EL $1000/1 = 1000$~ms (đo được 993--1\,001~ms), KT $1000/0{,}727 \approx 1375$~ms (đo được 1\,359--1\,375~ms).
 \end{itemize}
-Có một kết quả thoạt nhìn phản trực giác và vì vậy được kiểm tra kỹ: khi vượt capacity, $x$ của KT không dừng ở 0,727 mà \emph{về 0}, trong khi $x$ của EL còn khoảng 0,5. Nguyên nhân là điểm cuối ở trên: với KT, $t_s \approx 1375$~ms lớn hơn $t_{out} = 1000$~ms nên gần như mọi request đều đến client sau hạn; với EL, $t_s \approx 1000$~ms nằm sát hạn nên khoảng một nửa còn kịp. Server vẫn làm việc hết công suất (KT 0,728 request/ms), nhưng toàn là phản hồi muộn. Đây là hệ quả của giả định G9 (server không huỷ request khi client đã timeout), đúng với một server thực không có cơ chế huỷ.
+Có một kết quả thoạt nhìn trái với dự đoán và vì vậy được kiểm tra kỹ: khi vượt capacity, $x$ của KT không dừng ở 0,727 mà \emph{về 0}, trong khi $x$ của EL còn khoảng 0,5. Nguyên nhân là điểm cuối ở trên: với KT, $t_s \approx 1375$~ms lớn hơn $t_{out} = 1000$~ms nên gần như mọi request đều đến client sau hạn; với EL, $t_s \approx 1000$~ms nằm sát hạn nên khoảng một nửa còn kịp. Server vẫn làm việc hết công suất (KT 0,728 request/ms), nhưng toàn là phản hồi muộn. Đây là hệ quả của giả định G9 (server không huỷ request khi client đã timeout), đúng với một server thực không có cơ chế huỷ.
 
 % =============================================================================
 \section{Kết quả và đánh giá}\label{sec:ketqua}
@@ -1168,7 +1147,7 @@ Tỉ lệ thất bại của \code{future} thấp hơn các cơ chế khác (0,6
 % =============================================================================
 Kết quả ở mục~\ref{sec:ketqua} chỉ đúng trong phạm vi của mô hình và các giả định ở mục~\ref{sec:giadinh}. Có bốn giới hạn người đọc cần biết khi dùng các kết luận này.
 \begin{enumerate}
-  \item \textbf{Mô hình chưa được validation bằng số đo.} Nhóm chưa đo Node.js, Python 3.13t hay Spring Boot với Loom trên máy thật (mục~\ref{sec:hethongthuc}). Mô hình mới được đối chiếu với lý thuyết hàng đợi và trực giác, nên các con số tuyệt đối như $t_s$ hay capacity chưa dùng được để dự báo một ứng dụng cụ thể.
+  \item \textbf{Mô hình chưa được validation bằng số đo.} Nhóm chưa đo Node.js, Python 3.13t hay Spring Boot với Loom trên máy thật (mục~\ref{sec:hethongthuc}). Mô hình mới được đối chiếu với lý thuyết hàng đợi và kinh nghiệm chuyên môn, nên các con số tuyệt đối như $t_s$ hay capacity chưa dùng được để dự báo một ứng dụng cụ thể.
   \item \textbf{Ba giả định đã chốt chưa có số đo.} $c = 1$~ms chia 80/20 cho $c_1$, $c_2$; chi phí chuyển ngữ cảnh $cs = 0$; và $queue_l$ đếm mọi request trong server đều do nhóm chọn. Trong đó $c$ và $cs$ là chỗ số đo thật sẽ làm thay đổi kết quả trước tiên: $c$ quyết định capacity của cả ba cơ chế, còn $cs > 0$ làm giảm capacity của EL và VT rõ hơn của KT, vì trong công thức capacity, $cs$ cộng vào $c = 1$~ms của EL và VT nhưng cộng vào $c + w = 11$~ms của KT. Thí nghiệm cũng chỉ xét $c_n = 4$ core và $r = w/c = 10$.
   \item \textbf{Hành vi khi quá tải phụ thuộc $queue_l$ và $t_{out}$.} Khi vượt capacity, $t_s \approx queue_l/\text{capacity}$. Với $queue_l = 1000$ và $t_{out} = 1000$~ms, KT có $t_s \approx 1375$~ms nên mất toàn bộ thông lượng hữu ích, còn EL nằm sát hạn nên mất khoảng một nửa. Với $queue_l$ nhỏ hơn hoặc $t_{out}$ lớn hơn, hai cơ chế này giữ được $x$ gần capacity khi quá tải, nên mức sụt thông lượng khi quá tải là hệ quả của hai tham số này, không phải đặc tính cố định của cơ chế.
   \item \textbf{Các mức $\lambda$ thưa ở vùng giữa.} Giữa 1,2 và 3,8 request/ms chỉ có một mức (2,5), nên knee capacity của VT (2,476 tại $\lambda = 2{,}5$) là ước lượng thô. Muốn xác định chính xác hơn, cần thêm các mức như 3,0 và 3,5.
@@ -1186,95 +1165,6 @@ Trả lời ba câu hỏi nghiên cứu:
 \end{enumerate}
 
 Các kết luận trên so sánh cấu trúc hàng đợi của ba cơ chế với cùng tốc độ thực thi và ba giả định đã chốt. Muốn dự báo hiệu năng tuyệt đối, bước tiếp theo là đo hệ thống thực rồi dùng số đo để hiệu chỉnh và validation mô hình.
-
-% =============================================================================
-\appendix
-% =============================================================================
-\section{Hướng dẫn sử dụng}\label{app:manual}
-% =============================================================================
-\subsection{Cài đặt}
-\begin{itemize}
-  \item Cần Python $\geq$ 3.11 vì mô phỏng dùng \code{asyncio.TaskGroup} và \code{asyncio.Runner}; nhóm chạy toàn bộ thí nghiệm trên CPython~3.13.3. Phần mô phỏng không cần thư viện ngoài. Muốn vẽ hình cần matplotlib; muốn bảng ANOVA có $F_{0,95}$ và giá trị $p$ chính xác cần scipy (thiếu scipy thì cột $F_{0,95}$ để trống và $p$ là giá trị xấp xỉ).
-  \item Đặt thư mục mã nguồn cạnh thư mục bkitevsim của giảng viên (\texttt{hk261\_\allowbreak spe\_\allowbreak BKsyspeEvsim}), hoặc khai báo đường dẫn bằng biến môi trường \code{BKITEVSIM_PATH}. Gói nộp không chứa mã nguồn bkitevsim.
-  \item Mọi lệnh chạy từ thư mục gốc của mã nguồn và đi qua \code{manage.py}; thêm \code{--help} sau mỗi lệnh để xem tham số.
-\end{itemize}
-
-\subsection{Trình tự chạy lại thí nghiệm}
-Bảng~\ref{tab:lenh} liệt kê các bước theo đúng thứ tự của design; hình~\ref{fig:lenh} là ví dụ trên PowerShell. Tham số \code{--jobs N} chạy $N$ lần chạy song song trên nhiều process; kết quả giống hệt khi chạy tuần tự, chỉ cột thời gian chạy thực khác. Độ dài warm-up $l = 14\,000$~ms đã được ghi sẵn trong cấu hình của TN1 và TN2, nên bước chọn warm-up chỉ cần chạy lại khi muốn kiểm tra cách chọn $l$. Cấu hình bổ sung cho TN2 chạy thêm 120 lần lặp (seed 11--130) cho riêng ô KT ở $\lambda = 0{,}7$ để ô này đạt tiêu chí dừng 5\%; khi phân tích TN2, luôn đưa kết quả của nó cùng kết quả TN2.
-
-\begin{table}[H]
-\centering
-\caption{Các bước chạy lại design hai factor}
-\label{tab:lenh}
-\small
-\begin{tabularx}{\linewidth}{@{}P{7.4cm}L@{}}
-\toprule
-\rowcolor{cHead}\textbf{Lệnh} & \textbf{Chức năng} \\
-\midrule
-\code{python manage.py check} & in đường dẫn bkitevsim, phiên bản Python, trạng thái GIL \\
-\code{python manage.py test} & chạy 89 test; mọi test phải đạt \\
-\code{python manage.py matrix experiments/configs/tn2_pilot.json [--jobs N]} & chạy thử TN2 (3 lần lặp), ghi thêm chuỗi $t_s$ theo khoảng 1\,000~ms \\
-\code{python manage.py warmup <tn2_pilot...__series.csv> [--w 2] [--tol 0.1] [--figdir <thư mục>]} & chọn $l$ (Welch), vẽ đồ thị warm-up \\
-\code{python manage.py matrix experiments/configs/tn1.json [--jobs N]} & TN1: 60 lần chạy \\
-\code{python manage.py anova <tn1...csv> [--y ts_mean ts_p99 X u_core] [--log] [--out <file.csv>]} & ANOVA hai factor có lặp \\
-\code{python manage.py matrix experiments/configs/tn2.json [--jobs N]} & TN2: 300 lần chạy \\
-\texttt{python manage.py matrix experiments/configs/\allowbreak tn2\_extra\_kt07.json [--jobs N]} & 120 lần chạy thêm cho KT ở $\lambda = 0{,}7$ \\
-\code{python manage.py tn2 <tn2...csv> <tn2_extra_kt07...csv> --tn1 <tn1...csv> [--t-out 1000] [--md <file.md>] [--no-fig]} & bảng $t_s$, độ lệch chuẩn, p99, $x$, $u$; tiêu chí dừng; capacity; hồi quy; seed independence; continuity; so sánh theo cặp; hình \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\terminal{PowerShell}{%
-PS> python manage.py check\\
-PS> python manage.py test\\
-PS> python manage.py matrix experiments/configs/tn2\_pilot.json --jobs N\\
-PS> python manage.py warmup results/raw/tn2\_pilot\_\_<thời gian>\_\_py3.13.3-gil\_\_series.csv\\
-PS> python manage.py matrix experiments/configs/tn1.json --jobs N\\
-PS> python manage.py anova results/raw/tn1\_\_<thời gian>\_\_py3.13.3-gil.csv --y ts\_mean ts\_p99 X u\_core\\
-PS> python manage.py matrix experiments/configs/tn2.json --jobs N\\
-PS> python manage.py matrix experiments/configs/tn2\_extra\_kt07.json --jobs N\\
-PS> python manage.py tn2 results/raw/tn2\_\_<thời gian>\_\_py3.13.3-gil.csv results/raw/tn2\_extra\_kt07\_\_<thời gian>\_\_py3.13.3-gil.csv --tn1 results/raw/tn1\_\_<thời gian>\_\_py3.13.3-gil.csv}%
-{Trình tự lệnh chạy lại design hai factor; \texttt{<thời gian>} là dấu thời gian trong tên file kết quả}{fig:lenh}
-
-\subsection{Đọc file kết quả}
-Mỗi lần chạy ma trận ghi một file CSV (mỗi dòng là một lần chạy) và một file \code{.meta.json} cùng tên lưu commit, trạng thái thay đổi chưa commit, cấu hình đầy đủ, phiên bản Python và trạng thái GIL. Bảng~\ref{tab:cot-csv} giải thích các cột chính; mọi metric chỉ tính request đến sau warm-up.
-
-\begin{table}[H]
-\centering
-\caption{Các cột chính trong file CSV kết quả}
-\label{tab:cot-csv}
-\small
-\begin{tabularx}{\linewidth}{@{}P{3.4cm}LP{2.4cm}@{}}
-\toprule
-\rowcolor{cHead}\textbf{Cột} & \textbf{Ý nghĩa} & \textbf{Đơn vị} \\
-\midrule
-\code{runtime}, \code{lam}, \code{seed} & cơ chế (\code{node} = EL, \code{py_nogil} = KT, \code{loom} = VT), tốc độ đến, seed & --, request/ms, -- \\
-\code{ts_mean}, \code{ts_p99}, \code{ts_std}, \code{ts_n} & $t_s$ trung bình, phân vị 99, độ lệch chuẩn, số request được tính (mọi phản hồi trừ reject, kể cả phản hồi muộn) & ms, ms, ms, request \\
-\code{X} & $x$: số request làm xong đúng hạn, không lỗi, chia thời gian đo & request/ms \\
-\code{u_core} & $u$ trên 4 core: thời gian bận của trạm CPU / $(4 \times$ thời gian đo$)$ & tỉ lệ \\
-\code{busy_cpu} & số core bận trung bình; chia $c = 1$~ms ra $x_{srv}$ & core \\
-\code{P_reject}, \code{P_timeout}, \code{P_error} & tỉ lệ request bị từ chối, quá hạn ở client, lỗi I/O trên số request đến & tỉ lệ \\
-\code{arrivals}, \code{ok}, \code{timeouts}, \code{rejects}, \code{errors} & số đếm từng kết quả & request \\
-\code{in_flight} & request còn trong server khi hết mô phỏng & request \\
-\code{late_responses} & phản hồi về sau khi client đã timeout & request \\
-\code{run_wall_s} & thời gian chạy thực của lần chạy & giây \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\subsection{Thời gian chạy}
-Các số dưới đây là tổng cột \code{run_wall_s} của mọi lần chạy trong log của nhóm, sinh trên máy Windows~11, CPython~3.13.3, CPU Intel 16 luồng: chạy thử TN2 (90 lần chạy) khoảng 5\,940~giây (99 phút); TN1 (60 lần chạy) khoảng 1\,201~giây (20 phút; trung bình 20~giây, lâu nhất 50~giây mỗi lần chạy); TN2 (300 lần chạy) khoảng 22\,179~giây (6,2 giờ; trung bình 74~giây, lâu nhất 243~giây); phần chạy thêm cho KT (120 lần chạy) khoảng 5\,004~giây (83 phút). Các lần chạy ở mức tải cao lâu hơn vì có nhiều event hơn. Đây là thời gian khi các lần chạy nối tiếp nhau; tham số \code{--jobs N} chia các lần chạy cho $N$ process, nên trên máy chạy nhiều process song song, thời gian chờ thực tế xấp xỉ các tổng trên chia cho số lần chạy song song. Bộ 89 test chạy hết khoảng 186~giây trên máy Linux dùng để kiểm tra lại bản cuối (CPython~3.12.3).
-
-% =============================================================================
-\section{Cấu trúc gói nộp}\label{app:zip}
-% =============================================================================
-\begin{alltt}\small
-Spe-Ass-final-\tennhom.zip
-  Spe-Ass-Spec-\tennhom.pdf     bài Phase 1 (đề yêu cầu nộp kèm)
-  Spe-Ass-final-\tennhom.pdf    báo cáo này
-  src/                          mã nguồn (không kèm bkitevsim)
-  results/raw/                  log thô dùng trong báo cáo
-\end{alltt}
 
 \end{document}
 
