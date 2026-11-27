@@ -340,7 +340,7 @@ Ba giả định G6, G7, G8 về $c$, $cs$ và $queue_l$ là các giá trị des
 \midrule
 Thời gian CPU $c_1$, $c_2$ & $c$ mũ, trung bình 1~ms; $c_1 = 0{,}8c$, $c_2 = 0{,}2c$ & nhóm không đo được nên tự chọn; capacity chỉ dùng $c = c_1 + c_2$; giữ phân phối mũ để test suy biến so được với M/M/1 và M/M/4 \\
 Chi phí $cs_{ev}$, $cs_{nt}$, $cs_{vt}$ & cả ba bằng 0 & chưa đo hệ thống thật; đặt 0 và ghi là giả định dễ bảo vệ hơn một con số không có nguồn \\
-Cách đếm $queue_l$ & mọi request trong server: đang chờ, đang chạy CPU, đang chờ I/O & áp dụng như nhau cho cả 3 cơ chế; đúng nghĩa $K$ của M/M/c/K; so với cách chỉ đếm request đang chờ CPU, số đếm chênh trung bình $\lambda w$, nhiều nhất 48 request ở $\lambda = 4{,}8$, dưới 5\% của 1\,000 \\
+Cách đếm $queue_l$ & mọi request trong server: đang chờ, đang chạy CPU, đang chờ I/O & áp dụng như nhau cho cả 3 cơ chế; đúng nghĩa $K$ của M/M/c/K; so với cách chỉ đếm request đang chờ CPU, số đếm chênh trung bình không quá $\lambda w$, nhiều nhất 48 request ở $\lambda = 4{,}8$, dưới 5\% của 1\,000 \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -416,12 +416,12 @@ So với bảng các lớp dự kiến ở Phase~1, phần hiện thực có b�
 \end{itemize}
 
 \subsection{Cơ chế bất đồng bộ trong bộ mô phỏng}\label{sec:cochebd}
-Đề bài yêu cầu lớp giao tiếp non-blocking có hàng đợi sự kiện theo timestamp và độ ưu tiên, bộ lập lịch tác vụ, thông báo hoàn tất, đồng bộ nhân quả, vòng đời tác vụ và thời gian mô phỏng tách khỏi thời gian thực. Lớp \code{NBProcess} và \code{NBEventLoop} đáp ứng các yêu cầu đó như sau.
+Đề bài yêu cầu lớp giao tiếp non-blocking có hàng đợi sự kiện theo timestamp và độ ưu tiên, bộ lập lịch tác vụ, thông báo hoàn tất, giữ đúng thứ tự thời gian giữa các event, vòng đời tác vụ và thời gian mô phỏng tách khỏi thời gian thực. Lớp \code{NBProcess} và \code{NBEventLoop} đáp ứng các yêu cầu đó như sau.
 \begin{itemize}
   \item \textbf{Hàng đợi sự kiện có độ ưu tiên.} LadderQueue của bkitevsim chỉ sắp theo timestamp, và \code{Event} không có trường độ ưu tiên. Khi gửi, \code{send} gắn thêm độ ưu tiên cho event (tham số \code{priority}, hoặc bảng độ ưu tiên theo loại event của lớp; mặc định 0). Trước khi giao, \code{NBEventLoop} lấy mọi event đã tới hạn thành một lô và sắp ổn định theo (timestamp, độ ưu tiên), nên các event cùng thời điểm và cùng mức vẫn giữ thứ tự gửi. TN1, TN2 không đặt độ ưu tiên, nên thứ tự giao giống hệt trước khi có tính năng này.
   \item \textbf{Bộ lập lịch và Future.} Mỗi LP và mỗi request là một tác vụ asyncio. \code{recv} trả về một Future; khi event tới, nó được giao cho đúng một tác vụ đang chờ, hoặc cất vào hộp thư nếu chưa ai chờ, và \code{recv} luôn xem hộp thư trước khi tạo Future. Vòng lặp chỉ tiến thời gian mô phỏng khi mọi tác vụ đều đang chờ một Future, tức là đã xử lý xong mọi việc ở thời điểm hiện tại.
   \item \textbf{Timeout theo thời gian mô phỏng.} \code{recv(type, timeout)} hẹn một event \code{__TIMER__} tại thời điểm hiện tại cộng timeout; nếu event này đến trước phản hồi, Future nhận lỗi \code{SimTimeout}. Chờ tài nguyên có giới hạn thời gian (\code{acquire(timeout)}) dùng cùng cơ chế. Không chỗ nào dùng \code{asyncio.wait_for}, vốn tính theo giây thật.
-  \item \textbf{Nhân quả và vòng đời tác vụ.} Mỗi event giao ra phải có timestamp không nhỏ hơn event trước, nếu không mô phỏng dừng với \code{CausalityError}. Tác vụ con được tạo bằng \code{spawn}; lỗi trong tác vụ con được ném ra và dừng mô phỏng thay vì chỉ ghi log; hết mô phỏng thì mọi tác vụ còn dở bị huỷ.
+  \item \textbf{Thứ tự thời gian và vòng đời tác vụ.} Event được giao theo thời gian không giảm: mỗi event có timestamp không nhỏ hơn event trước. Nếu xuất hiện event có timestamp nhỏ hơn thời điểm hiện tại, tức một việc xảy ra trong quá khứ, mô phỏng dừng với \code{CausalityError}. Tác vụ con được tạo bằng \code{spawn}; lỗi trong tác vụ con được ném ra và dừng mô phỏng thay vì chỉ ghi log; hết mô phỏng thì mọi tác vụ còn dở bị huỷ.
   \item \textbf{Các mẫu bất đồng bộ.} Client gom kết quả của các lời gọi con bằng một trong bốn cách: chờ lần lượt từng Future, \code{gather}, \code{as_completed} và \code{TaskGroup} (một lời gọi lỗi thì huỷ các lời gọi còn lại). TN1, TN2 dùng \code{gather} với một lời gọi mỗi request; với một lời gọi, bốn cách cho kết quả giống hệt nhau. Mô phỏng khởi chạy được bằng \code{asyncio.run}, \code{asyncio.Runner} hoặc một event loop tự tạo, và cả ba cho cùng kết quả với cùng seed.
 \end{itemize}
 
@@ -697,10 +697,10 @@ Trước TN1, TN2 nhóm chạy thử TN2 với 3 lần lặp để chọn độ 
 \paragraph{Ước lượng.} Với $m$ lần lặp và giá trị $Y_1, \ldots, Y_m$ của một metric, nhóm tính trung bình và khoảng tin cậy 95\%:
 \begin{equation}
 \bar{Y}=\frac{1}{m}\sum_{i=1}^{m}Y_i,\qquad
-CI_{95\%}=\bar{Y}\pm t_{0.975,m-1}\frac{s_Y}{\sqrt{m}},
+CI_{95\%}=\bar{Y}\pm t_{0{,}975;\,m-1}\frac{s_Y}{\sqrt{m}},
 \label{eq:ci95-phase2}
 \end{equation}
-trong đó $s_Y$ là độ lệch chuẩn mẫu. Hai cơ chế nhận cùng seed (CRN) nên khi so sánh, nhóm tính hiệu theo cặp trước rồi mới lấy KTC.
+trong đó $s_Y$ là độ lệch chuẩn mẫu; với $m = 10$, $t_{0{,}975;9} = 2{,}262$. Hai cơ chế nhận cùng seed (CRN) nên khi so sánh, nhóm tính hiệu theo cặp trước rồi mới lấy KTC.
 
 \paragraph{Warm-up.} Chọn $l$ từ đồ thị trung bình trượt qua các lần lặp (mục~\ref{sec:warmup}); chỉ request đến sau $l$ mới được tính vào $t_s$, $x$ và reject, timeout; $u$ là trung bình theo thời gian trên $[l, sim_t]$.
 
@@ -863,7 +863,7 @@ Phép không đạt là xác suất từ chối của M/M/2/6 tại $\lambda=0{,
 \begin{itemize}
   \item server thuần callback với $\lambda = 0{,}8$, $\mu = 1$ cho $W = 5{,}27 \pm 0{,}39$, khớp với $W = 1/(\mu - \lambda) = 5$ của M/M/1;
   \item broker pub/sub chuyển 600 tin tới 3 subscriber; mọi subscriber nhận đủ, đúng thứ tự, độ trễ đúng bằng hai lần độ trễ mạng (4~ms);
-  \item stream có thông lượng đúng bằng $\min(B/s, \mu_c)$: 0,1 tin/ms khi bên đọc nhanh và 0,051 tin/ms (lý thuyết 0,05) khi bên đọc chậm; số byte chưa được xác nhận không bao giờ vượt ngưỡng high-water cộng một tin (9\,000 byte), tức backpressure hoạt động đúng.
+  \item stream có thông lượng đúng bằng $\min(B/s, \mu_c)$, với băng thông $B = 100$~byte/ms, kích thước tin $s = 1\,000$~byte và tốc độ đọc $\mu_c$ của bên nhận: 0,1 tin/ms khi bên đọc nhanh và 0,051 tin/ms (lý thuyết 0,05) khi bên đọc chậm; số byte chưa được xác nhận không bao giờ vượt ngưỡng high-water cộng một tin (9\,000 byte), tức backpressure hoạt động đúng.
 \end{itemize}
 
 \paragraph{Trường hợp suy biến của mô hình runtime.} Như đã nêu ở mục~\ref{sec:verification}, các mô hình runtime khi đưa về trường hợp suy biến (không I/O, một core, một Worker) đều cho kết quả của M/M/1 hoặc M/M/$c$. Ngoài ra, một test còn kiểm tra mạng Jackson hai trạm so với công thức dạng tích.
